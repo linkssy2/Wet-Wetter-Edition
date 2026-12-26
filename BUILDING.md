@@ -1,6 +1,6 @@
 # Building Wet: Wetter Edition 0.1
 
-Players can use the portable ZIPs. Developers need the [local source dependencies](third_party/SOURCE_REQUIRED.md) and their own supported disc. The source tree contains no installed media, translated game code, player profiles or compiled shader caches.
+Players can use the Windows ZIP or Linux tar.gz archive. Developers should use [the 0.1 source package](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1/Wet-Wetter-Edition-Source-0.1.zip) for the revised packaging scripts. Developers need the [local source dependencies](third_party/SOURCE_REQUIRED.md) and their own supported disc. The source tree contains no installed media, translated game code, player profiles or compiled shader caches.
 
 ## Windows
 

@@ -13,10 +13,11 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke_launcher import ROOT, TESTS, digest, kernel, press, run, windows
+from release.check_updates import RELEASE, package_root, release_info
 from wet_shaders import INPUT_SHA256
 
 
-WRAPPER = "WET-Windows"
+WRAPPER = package_root(release_info(RELEASE)[1])
 MEDIA = "Renamed retail disc.iso"
 LAYOUT = {"WET Launcher.exe", "Play WET.exe", "recomplauncher.json", "assets", "support", "game"}
 
@@ -32,7 +33,7 @@ def layout(root):
 
 
 def stage(archive, case, source):
-    require(archive.name == WRAPPER + ".zip", "Expected the WET-Windows ZIP")
+    require(archive.name == WRAPPER + ".zip", "Expected the versioned Windows ZIP")
     sha = digest(archive)
     require(archive.with_suffix(".zip.sha256").read_text().strip() == sha + "  " + archive.name,
             "Package checksum mismatch")
@@ -253,7 +254,7 @@ def exercise(case, archive):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", help="new test folder under out/tests")
-    parser.add_argument("--archive", type=Path, default=ROOT / "out/dist/WET-Windows.zip")
+    parser.add_argument("--archive", type=Path, default=ROOT / "out/dist" / (WRAPPER + ".zip"))
     parser.add_argument("--iso", type=Path)
     parser.add_argument("--stage-only", action="store_true")
     args = parser.parse_args()

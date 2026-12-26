@@ -4,7 +4,7 @@ The experimental Linux build uses Vulkan on x86-64 Linux. Use a writable locatio
 
 ## First run
 
-1. Extract the entire ZIP with a utility that preserves Linux permissions, such as `unzip`. A native Linux filesystem such as ext4 is recommended. When using WSL, extracting into your Linux home folder speeds up setup. Keep the contents of `WET-Linux` together.
+1. Run `tar -xzf Wet-Wetter-Edition-0.1.tar.gz` and then `cd Wet-Wetter-Edition-0.1`. A native Linux filesystem such as ext4 is recommended. When using WSL, extracting into your Linux home folder speeds up setup. Keep the contents of `Wet-Wetter-Edition-0.1` together.
 2. Place your own WET Xbox 360 ISO or complete extracted disc folder in `assets`. The supported base disc has title ID `425307DB`, media ID `666E3BB8` and revision 3.
 3. Choose **Run** on **WET.sh**. If it opens as text, run `./WET.sh` from the extracted folder in a terminal. Choose **Game files** to select a different ISO or the `default.xex` inside a complete extracted folder. **Verify source** checks the media before installation.
 4. Choose **Install**. Leave setup open while it verifies the files, builds the game module and prepares Vulkan shaders. This can take several minutes.
@@ -14,7 +14,7 @@ The launcher reads its background from your local menu files. Keep your source b
 
 ## Updates
 
-Close the game and open **WET.sh → Settings → Check for updates**. The standalone launcher checks stable GitHub releases for a newer `WET-Linux.zip`. Drafts and prereleases are skipped. Public updates need no GitHub account or token. RecompLauncher manages its own updates.
+Close the game and open **WET.sh → Settings → Check for updates**. The standalone launcher checks stable GitHub releases for a newer Linux `.tar.gz` package. Drafts and prereleases are skipped. Public updates need no GitHub account or token. RecompLauncher manages its own updates.
 
 Choose **Install** on the offered version to download the archive, verify its SHA-256 and file inventory, and restart the launcher. If **Prepare** appears, select it to rebuild from your installed disc files. Updates preserve your settings, saves and local caches. If an installed program file was modified, back up your edits and restore the original file before retrying.
 
@@ -32,7 +32,7 @@ From the extracted folder, these commands also work without the graphical launch
 ./WET.sh --play
 ```
 
-You can pass an extracted disc folder instead of the ISO. Omit `--game` to look in `assets`. If a ZIP utility dropped execution permissions, restore them with `chmod +x WET.sh "Play WET.sh" support/payload/linux/recomplauncher.sh game/WET game/compiler/{clang++,ld.lld,wet_extract,xex_recomp}` in Bash.
+You can pass an extracted disc folder instead of the ISO. Omit `--game` to look in `assets`. If an extraction tool dropped execution permissions, restore them with `chmod +x WET.sh "Play WET.sh" support/payload/linux/recomplauncher.sh game/WET game/compiler/{clang++,ld.lld,wet_extract,xex_recomp}` in Bash.
 
 For a single session with diagnostic logging, run `./WET.sh --play --diagnostics`. Normal launches leave diagnostics off.
 

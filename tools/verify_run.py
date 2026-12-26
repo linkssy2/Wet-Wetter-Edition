@@ -7,6 +7,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from seed_cache import BUILD, IMAGE, ROOT, clean, digest, require
+from release.check_updates import RELEASE, package_root, release_info
 
 
 def verify(name, same_cache):
@@ -34,7 +35,7 @@ def verify(name, same_cache):
     print(name, "checkpoint", action, match[1], "bytes,", len(frames), "captures")
     build = Path(report["source"])
     require(build == BUILD or (build.is_relative_to(ROOT / "out/tests") and build.resolve() == build and
-            build.parts[-2:] == ("WET-Windows", "game")), "Unknown source build")
+            build.name == "game" and build.parent.name in ("WET-Windows", package_root(release_info(RELEASE)[1]))), "Unknown source build")
     matches = all(digest(build / f) == h for f,h in report["release_sha256"].items())
     print("Current source matches recorded pair:", matches)
     if build != BUILD:

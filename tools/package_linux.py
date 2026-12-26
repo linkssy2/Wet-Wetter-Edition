@@ -1,24 +1,25 @@
-"""Build and verify the Linux x86-64 ZIP without any player or disc files."""
+"""Build and verify the Linux x86-64 tar.gz without any player or disc files."""
 import argparse
+import gzip
 import hashlib
+import io
 import json
 from pathlib import Path
 import re
 import shutil
-import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
-import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from package_windows import ROOT, TOOLS, PAYLOAD, SUMS, XEX_SHA1, notices, release_metadata, require, sums
+from package_windows import NAME, ROOT, TOOLS, PAYLOAD, SUMS, XEX_SHA1, notices, release_metadata, require, sums
 sys.path.insert(0, str(ROOT / "linux"))
 import update_layout
 
-NAME = "WET-Linux"
 BUILD = ROOT / "out/build/linux-native"
-OUTPUT = ROOT / "out/dist-linux-contact01" / (NAME + ".zip")
+OUTPUT = ROOT / "out/dist-linux" / (NAME + ".tar.gz")
+MTIME = 1609459200
 DEPS = ROOT.parent / "Crackdown/.deps/native-linux"
 LIB = Path("/usr/lib/x86_64-linux-gnu")
 LAUNCHER = PAYLOAD + "/linux"
@@ -151,39 +152,52 @@ def checked(build, temp):
     require(all(name.casefold() in seen for name in update_layout.REQUIRED), "Incomplete Linux release")
 
 
-def mode(name):
-    return stat.S_IFREG | update_layout.mode(name)
-
-
 def verify(archive, hashes):
     require({name.split("/", 1)[0] for name in hashes} ==
             {"WET.sh", "Play WET.sh", "recomplauncher.json", "assets", "game", "support"},
             "Expected the six-entry Linux layout")
     expected = dict(hashes)
     expected[SUMS] = hashlib.sha256(sums(hashes)).hexdigest()
-    with zipfile.ZipFile(archive) as z:
-        for entry in z.infolist():
-            folder, _, name = entry.filename.partition("/")
-            require(folder == NAME and name in expected and entry.external_attr >> 16 == mode(name),
-                    f"Unexpected ZIP entry {entry.filename}")
-            require(hashlib.sha256(z.read(entry)).hexdigest() == expected.pop(name), f"Changed ZIP member {name}")
-    require(not expected, "Incomplete ZIP")
+    with archive.open("rb") as raw:
+        require(raw.read(8) == b"\x1f\x8b\x08" + bytes(5), "Unexpected gzip header")
+        raw.seek(0)
+        with gzip.GzipFile(fileobj=raw, mode="rb") as gz, tarfile.open(fileobj=gz, mode="r:") as tar:
+            for entry in tar:
+                folder, _, name = entry.name.partition("/")
+                require(folder == NAME and name in expected and entry.type == tarfile.REGTYPE
+                        and entry.mode == update_layout.mode(name) and entry.mtime == MTIME
+                        and entry.uid == entry.gid == 0 and not (entry.uname or entry.gname or entry.linkname)
+                        and not entry.pax_headers and entry.offset_data == entry.offset + tarfile.BLOCKSIZE,
+                        f"Unexpected tar entry {entry.name}")
+                with tar.extractfile(entry) as member:
+                    digest = hashlib.sha256()
+                    for block in iter(lambda: member.read(1024 * 1024), b""):
+                        digest.update(block)
+                    require(digest.hexdigest() == expected.pop(name), f"Changed tar member {name}")
+            # Read through the gzip trailer to validate its CRC, including the tar end markers.
+            end = tar.offset + 2 * tarfile.BLOCKSIZE
+            padding = end + (-end % tarfile.RECORDSIZE) - gz.tell()
+            require(padding >= tarfile.BLOCKSIZE and gz.read(padding + 1) == bytes(padding),
+                    "Invalid tar end markers or trailing data")
+    require(not expected, "Incomplete Linux archive")
     sha = hashlib.sha256(archive.read_bytes()).hexdigest()
-    require(archive.with_suffix(".zip.sha256").read_bytes() == sums({archive.name: sha}), "Wrong archive digest")
+    require(archive.with_suffix(".gz.sha256").read_bytes() == sums({archive.name: sha}), "Wrong archive digest")
     print(f"Verified {len(hashes) + 1} files, SHA-256 {sha}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", type=Path, default=BUILD)
-    parser.add_argument("--output", type=Path, default=OUTPUT, help="Linux ZIP path or output directory")
+    parser.add_argument("--output", type=Path, default=OUTPUT, help="Linux tar.gz path or output directory")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="Check inputs only")
-    action.add_argument("--verify", action="store_true", help="Verify the ZIP against current inputs")
+    action.add_argument("--verify", action="store_true", help="Verify the tar.gz against current inputs")
     args = parser.parse_args()
     output = args.output.absolute()
-    if output.suffix != ".zip":
+    if not output.name.endswith(".tar.gz"):
+        require(output.suffix != ".zip", "Use a .tar.gz path or an output directory")
         output = output / OUTPUT.name
+    require(output.name == OUTPUT.name, f"Expected {OUTPUT.name}")
     build = args.build.absolute()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as folder:
@@ -196,23 +210,26 @@ def main():
                 verify(output, hashes)
             return
         archive = temp / output.name
-        require(not any(p.exists() or p.is_symlink() for p in (output, output.with_suffix(".zip.sha256"))),
+        require(not any(p.exists() or p.is_symlink() for p in (output, output.with_suffix(".gz.sha256"))),
                 "Package exists. Choose a fresh --output directory.")
-        with zipfile.ZipFile(archive, "x") as z:
+        with (archive.open("xb") as raw,
+              gzip.GzipFile(filename="", fileobj=raw, mode="wb", mtime=0, compresslevel=3) as gz,
+              tarfile.open(fileobj=gz, mode="w", format=tarfile.USTAR_FORMAT) as tar):
             def add(name, data):
-                entry = zipfile.ZipInfo(f"{NAME}/{name}", (2021, 1, 1, 0, 0, 0))
-                entry.create_system = 3
-                entry.external_attr = mode(name) << 16
-                z.writestr(entry, data, zipfile.ZIP_DEFLATED, compresslevel=3)
+                entry = tarfile.TarInfo(f"{NAME}/{name}")
+                entry.mode = update_layout.mode(name)
+                entry.size = len(data)
+                entry.mtime = MTIME
+                tar.addfile(entry, io.BytesIO(data))
                 return hashlib.sha256(data).hexdigest()
 
             hashes = {name: add(name, data) for name, data in files}
             add(SUMS, sums(hashes))
-        checksum = archive.with_suffix(".zip.sha256")
+        checksum = archive.with_suffix(".gz.sha256")
         checksum.write_bytes(sums({archive.name: hashlib.sha256(archive.read_bytes()).hexdigest()}))
         verify(archive, hashes)
         archive.rename(output)
-        checksum.rename(output.with_suffix(".zip.sha256"))
+        checksum.rename(output.with_suffix(".gz.sha256"))
         print(output, output.stat().st_size, "bytes")
 
 

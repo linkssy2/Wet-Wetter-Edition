@@ -13,12 +13,12 @@ Play **WET** natively on Windows or Linux with mouse aiming, controller support 
 
 ## Start playing
 
-Download **Wet: Wetter Edition 0.1** for your platform. Extract the entire ZIP into a writable folder. The [release page](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1) also includes the source and SHA-256 checksums.
+Download **Wet: Wetter Edition 0.1** for your platform. Extract the entire archive into a writable folder. On Linux use `tar -xzf Wet-Wetter-Edition-0.1.tar.gz`. The [release page](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1) also includes the source and SHA-256 checksums.
 
 | Platform | Archive | First run | Direct play |
 | --- | --- | --- | --- |
-| Windows x64 | [WET-Windows.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1/WET-Windows.zip) | `WET Launcher.exe` | `Play WET.exe` |
-| Linux x86-64-v2 · experimental | [WET-Linux.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1/WET-Linux.zip) | `./WET.sh` | `"./Play WET.sh"` |
+| Windows x64 | [Wet-Wetter-Edition-0.1.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1/Wet-Wetter-Edition-0.1.zip) | `WET Launcher.exe` | `Play WET.exe` |
+| Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.tar.gz](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1/Wet-Wetter-Edition-0.1.tar.gz) | `./WET.sh` | `"./Play WET.sh"` |
 
 1. Place one matching ISO in `assets`. You can also select a complete, unmodified extracted disc using **Game files**.
 2. Open the launcher and choose **Install**. Follow the prompts to verify the disc and start installation. Setup compiles the game and prepares shaders. Leave the launcher open until **Play** appears.
@@ -64,7 +64,7 @@ Open **Options → Graphics** from the main menu or while paused. Choose **Apply
 
 ## Updates and feedback
 
-Close the game and select **Settings → Check for updates** in the launcher. It offers newer stable releases without a GitHub login. If you used an earlier 0.1 test build, follow the [manual upgrade steps](docs/INSTALL.md#updates) to keep your saves.
+Close the game and select **Settings → Check for updates** in the launcher. It offers newer stable releases without a GitHub login. If you used an earlier 0.1 archive with an unversioned filename, follow the [manual upgrade steps](docs/INSTALL.md#updates) to keep your saves.
 
 The Windows build has been tested in early combat. Linux checks used WSL and software Vulkan. Physical Linux graphics and audio, Proton and full story progression still need testing.
 

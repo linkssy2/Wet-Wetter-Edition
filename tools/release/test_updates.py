@@ -29,13 +29,13 @@ def package(version, extra=None):
     stream = io.BytesIO()
     with ZipFile(stream, "w") as archive:
         for name, raw in data.items():
-            archive.writestr(update.PACKAGE[:-4] + "/" + name, raw)
+            archive.writestr(check.package_root(version) + "/" + name, raw)
     return stream.getvalue()
 
 
 def release(data):
     return {"draft": False, "prerelease": False, "published_at": "2026-01-01", "tag_name": TAG,
-            "assets": [{"name": update.PACKAGE, "state": "uploaded", "size": len(data),
+            "assets": [{"name": check.package_name(TAG), "state": "uploaded", "size": len(data),
                         "digest": "sha256:" + hashlib.sha256(data).hexdigest()}]}
 
 
@@ -46,7 +46,7 @@ class ReleaseTests(unittest.TestCase):
         self.stage.mkdir()
         self.data = package("1.2.0", {"support/payload/new.py": b"new"})
         self.release = release(self.data)
-        update.extract(io.BytesIO(package("1.1.0", {"support/payload/old.py": b"old"})), self.base)
+        update.extract(io.BytesIO(package("1.1.0", {"support/payload/old.py": b"old"})), self.base, "v1.1.0")
         self.identity = self.base / update.IDENTITY
         self.enterContext(patch.object(check, "RELEASE", self.identity))
         self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER="0", WET_GITHUB_TOKEN="",
@@ -88,7 +88,7 @@ class ReleaseTests(unittest.TestCase):
 
     def test_private_download_never_forwards_access(self):
         os.environ["WET_GITHUB_TOKEN"] = "test-secret"
-        blob = self.stage / update.PACKAGE
+        blob = self.stage / check.package_name(TAG)
         with patch.object(update, "HTTPSConnection") as conn:
             redirect, stream = unittest.mock.Mock(), io.BytesIO(self.data)
             redirect.status, stream.status, stream.length = 302, 200, len(self.data)
@@ -114,7 +114,7 @@ class ReleaseTests(unittest.TestCase):
         before = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in (portable.GUEST, portable.STAMP, portable.READY)}
         new = self.stage / "new"
         data = package("1.2.0", {update.HOST: b"1.1.0", "support/payload/old.py": b"old"})
-        update.extract(io.BytesIO(data), new)
+        update.extract(io.BytesIO(data), new, TAG)
         changes = update.plan(self.base, new)
         self.assertEqual(set(changes), {update.IDENTITY, update.SUMS})
         update.commit(self.base, self.stage, changes)
@@ -157,7 +157,7 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(check.check(), "update|" + TAG)
             self.assertEqual(api.call_args.args[0], "api.github.com")
             self.assertEqual(api.return_value.request.call_args.args[1], f"/repos/{REPO}/releases?per_page=100")
-        blob = self.stage / update.PACKAGE
+        blob = self.stage / check.package_name(TAG)
         with patch.object(update, "HTTPSConnection") as cdn:
             redirect, stream = unittest.mock.Mock(), io.BytesIO(self.data)
             redirect.status, stream.status, stream.length = 302, 200, len(self.data)
@@ -166,6 +166,17 @@ class ReleaseTests(unittest.TestCase):
             update.download(REPO, TAG, self.release["assets"][0], blob)
             self.assertEqual(cdn.call_args.args[0], "release-assets.githubusercontent.com")
         self.assertEqual(blob.read_bytes(), self.data)
+
+    def test_release_filename_and_wrapper_follow_offered_version(self):
+        self.assertEqual(check.package_name("v0.1", "Windows"), "Wet-Wetter-Edition-0.1.zip")
+        self.assertEqual(check.package_name("0.1", "Linux"), "Wet-Wetter-Edition-0.1.tar.gz")
+        self.assertEqual(check.install_asset(self.release)["name"], "Wet-Wetter-Edition-1.2.0.zip")
+        for item in ("Wet-Wetter-Edition-1.1.0.zip", "Wet-Wetter-Edition-1.2.0.tar.gz",
+                     "Wet-Wetter-Edition-Source-1.2.0.zip", "WET-Windows.zip"):
+            with patch.dict(self.release["assets"][0], name=item):
+                self.assertIsNone(check.install_asset(self.release))
+        with self.assertRaises(ValueError):
+            update.extract(io.BytesIO(self.data), self.stage / "wrong", "v1.2.1")
 
     def test_invalid_asset_or_downgrade(self):
         for changes in ({"digest": None}, {"size": -1}, {"name": "other.zip"}, {"state": "pending"}):
@@ -201,7 +212,7 @@ class ReleaseTests(unittest.TestCase):
             path.write_bytes(b"private")
         (self.base / update.READY).write_bytes(b"ready")
         new = self.stage / "new"
-        update.extract(io.BytesIO(self.data), new)
+        update.extract(io.BytesIO(self.data), new, TAG)
         update.commit(self.base, self.stage, update.plan(self.base, new))
         self.assertEqual(check.release_info(self.identity)[2], (1, 2, 0))
         self.assertTrue((self.base / update.PREPARE).exists())
@@ -216,18 +227,18 @@ class ReleaseTests(unittest.TestCase):
         for i, n in enumerate(("../test", "support/payload/../escape", "game/hdd/save", "game/settings.toml",
                   "support/payload/NUL", "support/payload/test:other", "support/payload/Name.")):
             with self.assertRaises(ValueError):
-                update.extract(io.BytesIO(package("1.2.0", {n: b"x"})), self.stage / str(i))
+                update.extract(io.BytesIO(package("1.2.0", {n: b"x"})), self.stage / str(i), TAG)
 
     def test_conflict_and_rollback(self):
         new = self.stage / "new"
-        update.extract(io.BytesIO(self.data), new)
+        update.extract(io.BytesIO(self.data), new, TAG)
         prior = {p: p.read_bytes() for p in self.base.rglob("*") if p.is_file()}
         changes = update.plan(self.base, new)
         (new / update.IDENTITY).write_bytes(b"changed")
         with self.assertRaises(ValueError):
             update.commit(self.base, self.stage, changes)
         # Force a late failure after replacing the executable and identity.
-        update.extract(io.BytesIO(self.data), self.stage / "copy")
+        update.extract(io.BytesIO(self.data), self.stage / "copy", TAG)
         (new / update.IDENTITY).write_bytes((self.stage / "copy" / update.IDENTITY).read_bytes())
         replace = Path.replace
         def fail_final_file(src, dst):

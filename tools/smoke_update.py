@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke_launcher import (ROOT, TESTS, Process, Startup, check, digest, kernel, post, press,
                             stop, user, windows)
 from smoke_portable import WRAPPER, layout, read, require
+from release.check_updates import package_name
 
 
 IDENTITY = "support/payload/release.json"
@@ -38,16 +39,16 @@ def contents(archive):
         seen = set()
         for entry in z.infolist():
             wrapper, _, name = entry.filename.partition("/")
-            require(wrapper == WRAPPER and name.casefold() not in seen and not re.search(r"[\\:]", name)
+            require(wrapper == archive.stem and name.casefold() not in seen and not re.search(r"[\\:]", name)
                     and all(part not in ("", ".", "..") for part in name.split("/")),
                     f"Unexpected or duplicate ZIP member {entry.filename}")
             seen.add(name.casefold())
             with z.open(entry) as stream:
                 hashes[name] = file_digest(stream, "sha256").hexdigest()
-        lines = z.read(f"{WRAPPER}/{CHECKSUMS}").decode("utf-8").splitlines()
+        lines = z.read(f"{archive.stem}/{CHECKSUMS}").decode("utf-8").splitlines()
         expected = {f"{sha}  {name}" for name, sha in hashes.items() if name != CHECKSUMS}
         require(len(lines) == len(expected) and set(lines) == expected, "ZIP inventory differs from contents")
-        meta = json.loads(z.read(f"{WRAPPER}/{IDENTITY}"))
+        meta = json.loads(z.read(f"{archive.stem}/{IDENTITY}"))
         require(meta["repo"] == REPO and re.fullmatch(r"\d+\.\d+(?:\.\d+)?", meta["version"]),
                 "This local test requires the configured WET release and numeric version")
         return hashes, meta
@@ -62,7 +63,7 @@ def fixture(archive, case, report, launchers=None):
     base, patch = (version + ".0" if version.count(".") == 1 else version).rsplit(".", 1)
     newer = f"{base}.{int(patch) + 1}"
     binaries = {APP, "Play WET.exe"} if launchers else set()
-    future = case / "future" / PACKAGE
+    future = case / "future" / package_name(newer)
     future.parent.mkdir()
     with zipfile.ZipFile(archive) as src, zipfile.ZipFile(future, "x", zipfile.ZIP_DEFLATED, compresslevel=3) as dst:
         src.extractall(case)
@@ -77,8 +78,8 @@ def fixture(archive, case, report, launchers=None):
             elif name in binaries:
                 data = (launchers / name).read_bytes()
             sums.append(f"{sha256(data).hexdigest()}  {name}\n")
-            dst.writestr(path, data)
-        dst.writestr(f"{WRAPPER}/{CHECKSUMS}", "".join(sums).encode())
+            dst.writestr(f"{future.stem}/{name}", data)
+        dst.writestr(f"{future.stem}/{CHECKSUMS}", "".join(sums).encode())
     updated, current = contents(future)
     changed = {name for name in updated if updated[name] != original.get(name)}
     require(changed == {IDENTITY, CHECKSUMS, README} | binaries and original.keys() == updated.keys()
@@ -124,12 +125,12 @@ def verify(root, expected, keep):
 def feed(case, report):
     archive = Path(report["future"])
     tag = "v" + report["next_version"]
-    url = f"/github.com/{REPO}/releases/download/{tag}/{PACKAGE}"
-    redirect = "/release-assets.githubusercontent.com/build/" + PACKAGE + "?test=1"
-    asset = dict(name=PACKAGE, size=archive.stat().st_size, state="uploaded",
+    url = f"/github.com/{REPO}/releases/download/{tag}/{archive.name}"
+    redirect = "/release-assets.githubusercontent.com/build/" + archive.name + "?test=1"
+    asset = dict(name=archive.name, size=archive.stat().st_size, state="uploaded",
                  digest="sha256:" + report["future_sha256"], browser_download_url="https:/" + url)
     release = dict(tag_name=tag, published_at="2026-01-10T00:00:00Z", draft=False, prerelease=False,
-                   assets=[dict(asset, name="WET-Linux.tar.gz"), asset])
+                   assets=[dict(asset, name=package_name(tag, "Linux")), dict(asset, name=PACKAGE), asset])
     other = [dict(release, tag_name="v99.3.0", draft=True),
              dict(release, tag_name="v99.2.0", prerelease=True),
              dict(release, tag_name="v99.1.0", published_at=None),

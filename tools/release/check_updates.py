@@ -9,7 +9,6 @@ import sys
 RELEASE = Path(__file__).with_name("release.json")
 LIMIT = 1024 * 1024
 PLATFORM = "Linux" if (RELEASE.parent / "linux/setup.py").is_file() else "Windows"
-PACKAGE = f"WET-{PLATFORM}.zip"
 PROJECT = "linkssy2/Wet-Wetter-Edition"
 RESTRICTED = "Private or unavailable release feed. Check GitHub access for Wet: Wetter Edition."
 OFFLINE = "This private build has no release feed configured."
@@ -19,6 +18,16 @@ def version(tag):
     if isinstance(tag, str) and re.fullmatch(r"v?(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,2}", tag):
         parts = tuple(map(int, tag.removeprefix("v").split(".")))
         return parts + (0,) * (3 - len(parts))
+
+
+def package_root(tag):
+    if not version(tag):
+        raise ValueError("Invalid release version.")
+    return "Wet-Wetter-Edition-" + tag.removeprefix("v")
+
+
+def package_name(tag, platform=PLATFORM):
+    return package_root(tag) + (".tar.gz" if platform == "Linux" else ".zip")
 
 
 def release_info(path):
@@ -44,7 +53,7 @@ def parse_release(text):
 
 def api_headers(repo):
     # Use only an explicitly supplied WET credential and only on api.github.com.
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": PACKAGE[:-4]}
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": f"WET-{PLATFORM}"}
     token = os.environ.get("WET_GITHUB_TOKEN") if repo == PROJECT else None
     if token:
         if not re.fullmatch(r"[A-Za-z0-9._-]+", token):
@@ -93,9 +102,11 @@ def latest_release(repo):
 
 def install_asset(release):
     assets = release.get("assets")
-    if not isinstance(assets, list):
+    tag = release.get("tag_name")
+    if not isinstance(assets, list) or not version(tag):
         return None
-    matches = [a for a in assets if isinstance(a, dict) and a.get("name") == PACKAGE]
+    wanted = package_name(tag)
+    matches = [a for a in assets if isinstance(a, dict) and a.get("name") == wanted]
     if len(matches) == 1:
         item = matches[0]
         if (item.get("state") == "uploaded" and type(item.get("size")) is int
@@ -126,7 +137,7 @@ def check():
     if version(tag) > installed:
         if RELEASE.parent.name == "payload" and install_asset(release):
             return "update|" + tag
-        return f"Version {tag.removeprefix('v')} has no verified {PLATFORM} ZIP. Check again later."
+        return f"Version {tag.removeprefix('v')} has no verified {PLATFORM} package. Check again later."
     return f"Version {current.removeprefix('v')} is up to date."
 
 

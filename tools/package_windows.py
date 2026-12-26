@@ -14,11 +14,11 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools/release"))
-from check_updates import PACKAGE, parse_release
+from check_updates import RELEASE, package_root, parse_release, release_info
 from install_update import REQUIRED, owned
 from portable_compile import XEX_SHA1, check_translation
 
-NAME = "WET-Windows"
+NAME = package_root(release_info(RELEASE)[1])
 SUMS = "support/SHA256SUMS"
 PAYLOAD = "support/payload"
 APPS = ("WET Launcher.exe", "Play WET.exe")
@@ -48,7 +48,7 @@ def release_metadata(manager, standalone):
         info = parse_release(release)
     except ValueError as exc:
         raise ValueError("Invalid release.json repo or version") from exc
-    require(info and PACKAGE == NAME + ".zip", "Invalid updater release metadata")
+    require(info, "Invalid updater release metadata")
     if info[0] is None:
         require("repo" not in manifest, "Private RecompLauncher manifest must omit repo")
     else:

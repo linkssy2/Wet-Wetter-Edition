@@ -20,7 +20,8 @@ import zlib
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from check_updates import LIMIT, PACKAGE, PLATFORM, api_headers, install_asset, latest_release, release_info, version
+from check_updates import (LIMIT, PLATFORM, api_headers, install_asset, latest_release,
+                           package_name, package_root, release_info, version)
 
 PAYLOAD = "support/payload/"
 IDENTITY = PAYLOAD + "release.json"
@@ -36,7 +37,7 @@ REQUIRED = {LAUNCHER, HOST, "Play WET.exe", "recomplauncher.json", "assets/SETUP
             *(PAYLOAD + name for name in ("python/python.exe", "python/python312._pth", "tools/portable.py",
                                           "check_updates.py", "install_update.py", "tools/portable_compile.py",
                                           "tools/wet_shaders.py", "config/disc.sha256"))}
-LINUX = PACKAGE == "WET-Linux.zip"
+LINUX = PLATFORM == "Linux"
 if LINUX:
     from linux import update_layout
     REQUIRED = update_layout.REQUIRED
@@ -107,8 +108,8 @@ def inventory(root):
 
 def download(repo, tag, item, target):
     require(repo, "No release feed configured.")
-    host, path = "github.com", f"/{repo}/releases/download/{tag}/{PACKAGE}"
-    headers = {"User-Agent": PACKAGE[:-4], "Accept-Encoding": "identity"}
+    host, path = "github.com", f"/{repo}/releases/download/{tag}/{package_name(tag)}"
+    headers = {"User-Agent": f"WET-{PLATFORM}", "Accept-Encoding": "identity"}
     api = api_headers(repo)
     if "Authorization" in api:
         require(type(item.get("id")) is int and item["id"] > 0, "Missing GitHub release asset ID.")
@@ -126,7 +127,7 @@ def download(repo, tag, item, target):
                 require(location.scheme == "https" and location.netloc in (
                     "release-assets.githubusercontent.com", "objects.githubusercontent.com"),
                     "Unexpected update download location.")
-                headers = {"User-Agent": PACKAGE[:-4], "Accept-Encoding": "identity"}
+                headers = {"User-Agent": f"WET-{PLATFORM}", "Accept-Encoding": "identity"}
                 host = location.netloc
                 path = location.path + ("?" + location.query if location.query else "")
                 continue
@@ -147,33 +148,56 @@ def download(repo, tag, item, target):
             client.close()
 
 
-def extract(archive, new):
-    prefix = PACKAGE.removesuffix(".zip") + "/"
-    files, seen, total = {}, set(), 0
+def members(archive):
+    if LINUX:
+        import gzip
+        import tarfile
+        try:
+            with gzip.open(archive, "rb") as raw, tarfile.open(fileobj=raw, mode="r|") as package:
+                for entry in package:
+                    require(entry.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and not entry.issparse()
+                            and not entry.linkname, "Unexpected Linux update entry.")
+                    with package.extractfile(entry) as source:
+                        yield entry.name, entry.size, entry.mode, source
+                # Consume bounded tar padding and check the gzip trailer.
+                require(not raw.read(16384).strip(b"\0") and not raw.read(1), "Unexpected trailing data.")
+        except tarfile.TarError as error:
+            raise ValueError("Invalid Linux update archive.") from error
+        return
     with zipfile.ZipFile(archive) as package:
         require(len(package.infolist()) <= 4096)
         for entry in package.infolist():
-            name = entry.filename.removeprefix(prefix)
-            total += entry.file_size
-            require(entry.orig_filename == prefix + name == entry.filename
-                    and (name == SUMS or owned(name)) and name.casefold() not in seen
+            require(entry.orig_filename == entry.filename
                     and not entry.external_attr & 0x400 and not entry.flag_bits & 1
                     and stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
-                    and entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
-                    and 0 <= entry.file_size <= 512 << 20 and total <= 2 << 30,
-                    "Unexpected, duplicate or protected file in the update.")
-            seen.add(name.casefold())
-            target = local(new, name)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with package.open(entry) as source, target.open("xb") as stream:
-                shutil.copyfileobj(source, stream, LIMIT)
-            require(target.stat().st_size == entry.file_size)
-            if LINUX:
-                mode = update_layout.mode(name)
-                require(entry.external_attr >> 16 == stat.S_IFREG | mode, f"Invalid Linux permissions for {name}.")
-                target.chmod(mode)
-            if name != SUMS:
-                files[name] = digest(target)
+                    and entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED),
+                    "Unexpected or protected file in the update.")
+            with package.open(entry) as source:
+                yield entry.filename, entry.file_size, None, source
+
+
+def extract(archive, new, tag):
+    prefix = package_root(tag) + "/"
+    files, seen, total = {}, set(), 0
+    for path, size, mode, source in members(archive):
+        name = path.removeprefix(prefix)
+        total += size
+        require(path == prefix + name and (name == SUMS or owned(name))
+                and name.casefold() not in seen and len(seen) < 4096
+                and 0 <= size <= 512 << 20 and total <= 2 << 30,
+                "Unexpected, duplicate or protected file in the update.")
+        if LINUX:
+            require(mode == update_layout.mode(name), f"Invalid Linux permissions for {name}.")
+        seen.add(name.casefold())
+        target = local(new, name)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as stream:
+            shutil.copyfileobj(source, stream, LIMIT)
+        require(target.stat().st_size == size)
+        if LINUX:
+            target.chmod(mode)
+        if name != SUMS:
+            files[name] = digest(target)
     expected, _ = inventory(new)
     require(expected == files, "Release files do not match the package checksums.")
 
@@ -371,10 +395,11 @@ def install(root, tag, pid):
     directory.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".wet-update-", dir=directory))
     try:
-        download(repo, tag, item, stage / PACKAGE)
+        archive = stage / package_name(tag)
+        download(repo, tag, item, archive)
         progress(75, "Verifying release files")
         new = stage / "new"
-        extract(stage / PACKAGE, new)
+        extract(archive, new, tag)
         target = release_info(new / IDENTITY)
         require(target and target[0] == repo and target[2] == version(tag), "Wrong game or version in update.")
         progress(90, "Checking installed files")

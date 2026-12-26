@@ -4,7 +4,7 @@ Wet: Wetter Edition 0.1 runs on 64-bit Windows. It requires your own WET Xbox 36
 
 ## First run
 
-1. Extract the entire ZIP to a writable folder. Keep the six entries in `WET-Windows` together.
+1. Extract the entire ZIP to a writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1` together.
 2. Put one matching ISO in `assets`. Open **WET Launcher.exe** and choose **Install**.
 3. After the disc passes verification, confirm **Install**. Leave the launcher open while it extracts the files, compiles the game and prepares shaders for Direct3D 11, Direct3D 12 and Vulkan. This can take several minutes. The bundled tools run locally.
 4. Select **Play**. For later sessions, **Play WET.exe** opens the installed game directly.
