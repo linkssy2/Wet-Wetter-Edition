@@ -1,0 +1,8 @@
+Place one WET Xbox 360 disc ISO here. The supported base disc has media ID
+666E3BB8, revision 3. Keep your original disc image as a backup.
+
+Open WET Launcher.exe in the parent folder and choose Install. Once the disc
+passes verification, confirm Install to build the game on this PC.
+
+Setup creates the installed folder here for the disc and PC menu files.
+See support/Read me.md for controls, file locations and troubleshooting.

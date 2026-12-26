@@ -1,0 +1,328 @@
+"""WET standalone launcher. Direct play and terminal setup do not require GTK."""
+import argparse
+import ctypes
+import fcntl
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import threading
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2] if HERE.parent.name == "payload" else HERE.parent
+GAME = ROOT / "game"
+ASSETS = ROOT / "assets"
+TITLE = "Wet: Wetter Edition"
+SETUP = [sys.executable, "-I", "-B", "-u", HERE / "setup.py"]
+
+
+def ready():
+    return subprocess.run([*SETUP, "ready"], cwd=ROOT, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL).returncode == 0
+
+
+def launch(setup_if_needed=False):
+    if not GAME.is_dir() or GAME.resolve() != GAME:
+        raise ValueError("Extract the entire WET-Linux folder before playing.")
+    with os.fdopen(os.open(GAME / ".wet.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise ValueError("WET or setup is already running.") from None
+        if not ready():
+            if setup_if_needed:
+                return None
+            raise ValueError("Run WET.sh and choose Install or use ./WET.sh --prepare first.")
+        return subprocess.Popen([GAME / "WET"], cwd=GAME, pass_fds=(lock.fileno(),))
+
+
+def title_pixels(paths):
+    """Reassemble the verified BC1 title atlas in memory, as in launcher/Title.cs."""
+    sys.path.insert(0, str(ROOT / "support/payload"))
+    import title_art
+    layers = title_art.artwork(paths)
+    if not layers or layers[0][84:88] != b"DXT1":
+        return None
+    pixels = bytearray(1280 * 720 * 3)
+
+    def rgb(c):
+        return bytes(((c >> 11) * 255 // 31, ((c >> 5) & 63) * 255 // 63, (c & 31) * 255 // 31))
+
+    for i, (c0, c1, bits) in enumerate(struct.iter_unpack("<HHI", layers[0][128:])):
+        y, x = (i // 256) * 4, (i % 256) * 4
+        if y >= 720 and (y < 768 or x >= 720):
+            continue
+        a, b = rgb(c0), rgb(c1)
+        if c0 > c1:
+            colors = a, b, bytes((2*u+v)//3 for u, v in zip(a, b)), bytes((u+2*v)//3 for u, v in zip(a, b))
+        else:
+            colors = a, b, bytes((u+v)//2 for u, v in zip(a, b)), bytes(3)
+        # The right edge is stored sideways in the bottom 256 rows.
+        for n in range(16):
+            u, v = x + n % 4, y + n // 4
+            if y >= 768:
+                u, v = 1279 - (v - 768), u
+            pos = (1280 * v + u) * 3
+            pixels[pos:pos+3] = colors[bits & 3]
+            bits >>= 2
+    return bytes(pixels)
+
+
+def controller(window, buttons, navigate, loop):
+    # Poll SDL2 only while the launcher has focus. GTK owns the window.
+    try:
+        sdl = ctypes.CDLL(str(GAME / "lib/libSDL2-2.0.so.0"))
+        sdl.SDL_GameControllerOpen.restype = ctypes.c_void_p
+        sdl.SDL_GameControllerGetButton.restype = ctypes.c_uint8
+        sdl.SDL_GameControllerGetAxis.restype = ctypes.c_int16
+        if sdl.SDL_InitSubSystem(0x2000):
+            return
+    except (OSError, AttributeError):
+        return
+    pad = previous = None
+
+    def release(*_):
+        nonlocal pad, previous
+        if pad:
+            sdl.SDL_GameControllerClose(pad)
+            pad = previous = None
+
+    def poll():
+        nonlocal pad, previous
+        if not window.has_toplevel_focus() or not buttons.is_sensitive():
+            release()
+            return True
+        sdl.SDL_GameControllerUpdate()
+        if pad and not sdl.SDL_GameControllerGetAttached(pad):
+            release()
+        if not pad:
+            for index in range(sdl.SDL_NumJoysticks()):
+                if sdl.SDL_IsGameController(index):
+                    pad = ctypes.c_void_p(sdl.SDL_GameControllerOpen(index))
+                    if pad:
+                        break
+        if pad:
+            key = next((action for button, action in ((0, "ok"), (1, "back"), (11, -1), (12, 1), (13, -1), (14, 1))
+                        if sdl.SDL_GameControllerGetButton(pad, button)), 0)
+            if not key:
+                axis = max((sdl.SDL_GameControllerGetAxis(pad, axis) for axis in (0, 1)), key=abs)
+                if abs(axis) > 18000:
+                    key = 1 if axis > 0 else -1
+            if previous == 0 and key:
+                navigate(key)
+            previous = key
+        return True
+    timer = loop.timeout_add(40, poll)
+    window.connect("destroy", lambda *_: (loop.source_remove(timer), release(), sdl.SDL_QuitSubSystem(0x2000)))
+
+
+CSS = b"""
+#wet {background: linear-gradient(125deg, #ad2418, #461510 57%, #1b1512);}
+#wet .title {font: bold italic 29px sans-serif; color: #f4e5c2;}
+#wet .panel {background: rgba(22,18,15,0.94); border-top: 4px solid #bc3423; padding: 16px 22px;}
+#wet button {background: #2c2721; border: 2px solid transparent; border-radius: 1px;
+             color: #eadbbb; box-shadow: none; text-shadow: none; font: bold 16px sans-serif; padding: 6px 15px;}
+#wet button:focus, #wet button:hover {background: #edddb7; color: #761f17; border-color: #c93721;}
+#wet button:disabled {color: #b2a58d;}
+#wet .status {color: #eadbbb; font: 15px sans-serif;}
+"""
+
+
+def gui():
+    try:
+        import gi
+        gi.require_version("Gtk", "3.0")
+        gi.require_version("Gdk", "3.0")
+        gi.require_version("GdkPixbuf", "2.0")
+        from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
+    except (ImportError, ValueError):
+        raise ValueError("Install GTK 3 and PyGObject, or use ./WET.sh --prepare and ./WET.sh --play.") from None
+    if not Gtk.init_check()[0]:
+        raise ValueError("A desktop is needed for setup. Use ./WET.sh --prepare in a terminal.")
+
+    window = Gtk.Window(title=TITLE)
+    window.set_resizable(False)
+    window.set_name("wet")
+    icon = GAME / "linux/WET.png"
+    window.set_icon_from_file(str(icon))
+    high_contrast = "highcontrast" in Gtk.Settings.get_default().get_property("gtk-theme-name").lower()
+    if not high_contrast:
+        style = Gtk.CssProvider()
+        style.load_from_data(CSS)
+        Gtk.StyleContext.add_provider_for_screen(window.get_screen(), style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+    page = Gtk.Overlay()
+    window.add(page)
+    width = min(960, Gdk.Display.get_default().get_monitor(0).get_workarea().width)
+    height = width * 9 // 16
+    backdrop = Gtk.Image.new_from_file(str(icon))
+    backdrop.set_size_request(width, height)
+    page.add(backdrop)
+    panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, valign=Gtk.Align.END)
+    panel.get_style_context().add_class("panel")
+    page.add_overlay(panel)
+    title = Gtk.Label(label=TITLE + "   /   0.1", xalign=0)
+    title.get_style_context().add_class("title")
+    panel.pack_start(title, False, False, 0)
+    buttons = Gtk.Box(spacing=10)
+    panel.pack_start(buttons, False, False, 0)
+    status = Gtk.Label(xalign=0, ellipsize=3, max_width_chars=72)
+    status.get_style_context().add_class("status")
+    panel.pack_start(status, False, False, 0)
+    source = None
+    generation = 0
+
+    def say(message):
+        status.set_text(message)
+        status.set_tooltip_text(message)
+
+    def refresh_art():
+        nonlocal generation
+        if high_contrast:
+            return
+        generation += 1
+        current = generation
+        paths = [source] if source else [ASSETS / "installed/disc", ASSETS / "disc", ASSETS,
+                                         *(p for p in sorted(ASSETS.iterdir()) if p.name not in ("installed", "disc", "pc"))]
+        paths = [p for p in paths if (p / "default.xex").is_file() or p.suffix.lower() == ".iso"]
+
+        def apply(pixels):
+            if current == generation:
+                frame = GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(pixels), GdkPixbuf.Colorspace.RGB,
+                                                        False, 8, 1280, 720, 1280 * 3)
+                backdrop.set_from_pixbuf(frame.scale_simple(width, height, GdkPixbuf.InterpType.BILINEAR))
+
+        def load():
+            try:
+                pixels = title_pixels(paths)
+                if pixels:
+                    GLib.idle_add(apply, pixels)
+            except (ImportError, OSError, ValueError, struct.error) as error:
+                print(f"Optional title artwork unavailable ({error})", file=sys.stderr)
+
+        backdrop.set_from_file(str(icon))
+        if paths:
+            threading.Thread(target=load, daemon=True).start()
+
+    def finished(ok, message, installed):
+        window.show()
+        buttons.set_sensitive(True)
+        main.set_label("Play" if installed else "Install")
+        repair.set_label("Verify files" if installed else "Verify source")
+        main.grab_focus()
+        say(message)
+        if not ok:
+            dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.ERROR,
+                                       buttons=Gtk.ButtonsType.CLOSE, text=TITLE)
+            dialog.format_secondary_text(message)
+            dialog.run()
+            dialog.destroy()
+
+    def start(action):
+        buttons.set_sensitive(False)
+        say("Starting WET…" if action == "play" else "Checking game files…")
+
+        def worker():
+            try:
+                if action == "play":
+                    child = launch()
+                    GLib.idle_add(window.hide)
+                    code = child.wait()
+                    if code:
+                        raise ValueError(f"WET exited with code {code}. Check game/logs/wet.log.")
+                    message = "Ready to play."
+                else:
+                    command = [*SETUP, action]
+                    if source and action != "verify-files":
+                        command.extend(["--game", source])
+                    last = ""
+                    with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          encoding="utf-8", errors="replace") as child:
+                        for line in child.stdout:
+                            if line.strip():
+                                last = line.strip()
+                                print(last, flush=True)
+                                GLib.idle_add(say, last)
+                        if child.wait():
+                            raise ValueError(last or f"Setup exited with code {child.returncode}.")
+                    message = "Ready to play." if action == "prepare" else "Verification complete."
+                GLib.idle_add(finished, True, message, ready())
+            except (OSError, ValueError) as error:
+                GLib.idle_add(finished, False, str(error), ready())
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def choose():
+        nonlocal source
+        dialog = Gtk.FileChooserDialog(title="Select your WET ISO or default.xex", transient_for=window,
+                                       action=Gtk.FileChooserAction.OPEN)
+        dialog.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Open", Gtk.ResponseType.OK)
+        dialog.set_current_folder(str(ASSETS))
+        media = Gtk.FileFilter()
+        media.set_name("WET ISO or default.xex")
+        for pattern in ("*.[iI][sS][oO]", "default.xex"):
+            media.add_pattern(pattern)
+        dialog.add_filter(media)
+        if dialog.run() == Gtk.ResponseType.OK:
+            path = Path(dialog.get_filename())
+            source = path.parent if path.name == "default.xex" else path
+            main.set_label("Install")
+            repair.set_label("Verify source")
+            say(f"Selected {source}")
+            refresh_art()
+        dialog.destroy()
+
+    def button(label, action):
+        item = Gtk.Button(label=label)
+        item.connect("clicked", lambda *_: action())
+        buttons.pack_start(item, True, True, 0)
+        return item
+
+    def navigate(key):
+        if not buttons.is_sensitive():
+            return
+        selected = window.get_focus()
+        items = buttons.get_children()
+        if key == "back":
+            window.close()
+        elif key == "ok":
+            (selected or main).activate()
+        else:
+            index = items.index(selected) if selected in items else 0
+            items[(index + key) % len(items)].grab_focus()
+
+    main = button("Install", lambda: start("play" if main.get_label() == "Play" else "prepare"))
+    button("Game files", choose)
+    repair = button("Verify source", lambda: start("verify-files" if repair.get_label() == "Verify files"
+                                                  else "verify-source"))
+    button("Exit", window.close)
+    window.connect("delete-event", lambda *_: not buttons.is_sensitive())
+    window.connect("destroy", Gtk.main_quit)
+    window.connect("key-press-event", lambda _, event: window.close() if event.keyval == Gdk.KEY_Escape else False)
+    controller(window, buttons, navigate, GLib)
+    window.show_all()
+    installed = ready()
+    finished(True, "Ready to play." if installed else "Place your WET ISO in assets or choose Game files.", installed)
+    refresh_art()
+    Gtk.main()
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--play", action="store_true", help="launch the prepared game")
+    parser.add_argument("--setup-if-needed", action="store_true", help="show setup on first run")
+    args = parser.parse_args()
+    try:
+        if args.play:
+            child = launch(args.setup_if_needed)
+            if child:
+                return child.wait()
+        return gui()
+    except (ValueError, OSError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

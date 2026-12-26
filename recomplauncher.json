@@ -1,0 +1,39 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Wet: Wetter Edition",
+  "inputs": [
+    {
+      "id": "game",
+      "role": "game",
+      "label": "WET for Xbox 360",
+      "help": "Choose your WET disc ISO or the complete extracted folder containing default.xex. Media ID 666E3BB8, revision 3.",
+      "formats": [
+        { "type": "file", "extensions": ["iso"] },
+        { "type": "folder" }
+      ],
+      "check": { "ids": ["425307DB"], "file": "default.xex", "xdvdfs": "default.xex" }
+    }
+  ],
+  "prepare": {
+    "program": ["Play WET.exe"],
+    "args": ["prepare", "--game={input:game}"],
+    "label": "Verify the disc and build WET for Windows",
+    "keeps_copy": true,
+    "done": ["{install}/game/.wet-ready.json"]
+  },
+  "start": {
+    "program": ["Play WET.exe"],
+    "args": ["launch"]
+  },
+  "folders": {
+    "game": [{ "path": "{install}/assets" }],
+    "logs": [{ "path": "{install}/game/logs" }]
+  },
+  "saves": [
+    "{install}/game/hdd/hdd/Content/E000000000000001/425307DB/00000001",
+    "{install}/game/hdd/profile.bin",
+    "{install}/game/hdd/achievements.bin",
+    "{install}/game/settings.toml"
+  ]
+}

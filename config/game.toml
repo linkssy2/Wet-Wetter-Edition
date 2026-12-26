@@ -1,0 +1,151 @@
+# WET base disc, media 666E3BB8. XDK 8276 derives from the 7978 layout below.
+[xex]
+path = "assets/disc/default.xex"
+title = 0x425307DB
+entry = 0x8303B668
+xdk = 7978
+out = "generated/game"
+partitions = 128
+code_sections = [".text", "BINK"]
+library = "WET.dll"
+
+[symbols]
+# Lua protected calls install a jump buffer at 82D5796C and restore it at 82D583E0.
+Crt_SetJmp                         = 0x831C2B50
+Crt_LongJmp                        = 0x831C2E20
+D3DDevice_BeginCommandBuffer        = 0x83067E68
+D3DDevice_QueryBufferSpace          = 0x830683B8
+D3DDevice_RunCommandBuffer          = 0x830688C0
+D3D_InterruptHandler                = 0x8305E5B8
+D3D_MakeSpace                       = 0x8305F980
+D3D_WaitForGpu                      = 0x83066340
+D3D_CreateHardwareThreads           = 0x83073288
+D3DDevice_BeginIndexedVertices      = 0x8305D438
+D3DDevice_BeginVertices             = 0x8305CF58
+D3DDevice_BeginTiling               = 0x830691C8
+D3DDevice_EndTiling                 = 0x83069828
+D3DDevice_ClearF                    = 0x8305CD60
+D3DDevice_CreatePixelShader         = 0
+D3DDevice_CreateVertexShader        = 0
+D3DDevice_DrawIndexedVertices       = 0x8305DDE0
+D3DDevice_DrawIndexedVerticesUP     = 0x8305D950
+D3DDevice_DrawVertices              = 0x8305D9F0
+D3DDevice_DrawVerticesUP            = 0x8305D3F0
+D3DDevice_Resolve                   = 0x8306A738
+D3DDevice_SetPredication            = 0x83069058
+D3DDevice_SetViewport               = 0x83062FB8
+D3DDevice_Swap                      = 0x830671B0
+D3DQuery_GetData                    = 0x83064628
+D3DQuery_Issue                      = 0x830643A0
+# 82FEDBE8 tail-calls the engine constructor. Initialize slot +14, output at r3.
+XAudio2Create                       = 0x82FEDAE0
+
+[data]
+# BeginTiling 83069494 sets up the packet streams also used by 83069538 / 83069CE0.
+D3D_InitTileStreams = 0x83072200
+
+[layout]
+Device_CreateFlags = 0x5DAC
+Device_NoHardwareThreads = 0x100
+PixelShader_Container = 0x28
+PixelShader_Code = 0x18
+VertexShader_Container = 0x368
+VertexShader_Code = 0x20
+
+Device_ClipPlanes = 0x2820
+Device_RingEnd = 0x3A3C
+Device_CommandBuffer = 0x34CC
+Device_TilingOptions = 0x338C
+
+# Manual third-person camera input and per-axis rotation after stick velocity.
+[[hook]]
+at = 0x829B8274
+call = "WetMouseActivity"
+regs = ["r11","r29"]
+
+[[hook]]
+at = 0x829AB4DC
+call = "WetMouseRadians"
+regs = ["r1","r30","r31","f1","f2"]
+
+# Camera projection parameters, before the game builds its view frustum.
+[[hook]]
+at = 0x82D36550
+call = "WetPerspective"
+regs = ["r3","f1","f2","f3","f4","f5"]
+
+# Scaleform ExternalInterface.call can dispatch wetPC through the host.
+[[hook]]
+at = 0x82DCEF80
+call = "WetExternalInterface"
+on_true = 0x82DCEFA0
+
+# Advance checks whether mouse input is enabled for this movie.
+[[hook]]
+at = 0x82E13730
+call = "WetMenuPointer"
+regs = ["r1", "r31"]
+
+# Observe player bullet traces after collision and sword swings after cone setup.
+[[hook]]
+at = 0x82997FE4
+call = "WetBodyShot"
+regs = ["r1","r3","r29","v127"]
+
+[[hook]]
+at = 0x828B2E70
+call = "WetBodySlash"
+regs = ["r30","r31"]
+
+# VanishComponent, after DeathMsg. Keep native disappearance and queue messages.
+[[hook]]
+at = 0x8291C8AC
+call = "WetFallenBody"
+regs = ["r1","r31"]
+
+[[hook]]
+at = 0x8291C8F0
+call = "WetBodyRoute"
+regs = ["r1","r11","r31"]
+
+[[hook]]
+at = 0x82914C38
+call = "WetBodyPhysics"
+regs = ["r1","r3","r31"]
+
+[[hook]]
+at = 0x8291CB70
+call = "WetBodyRelease"
+regs = ["r1","r11","r31"]
+
+[[hook]]
+at = 0x8291CB80
+call = "WetQueuedBody"
+regs = ["r1","r31"]
+
+# Oldest queued object, after both memory-pressure conditions.
+[[hook]]
+at = 0x8291CC0C
+call = "WetBodyLimit"
+regs = ["r1","r8","r11","r31"]
+
+# 82F770AC bounds r10 to 0..28, unsigned halfword offsets at 8239F0C0, base 82F771C4.
+[[switch]]
+at = 0x82F771C0
+targets = [0x82F771C4, 0x82F7733C, 0x82F773D8, 0x82F77460, 0x82F774C4, 0x82F774E8, 0x82F775A0, 0x82F776CC, 0x82F77780, 0x82F77838, 0x82F77878, 0x82F778A4, 0x82F778B0, 0x82F77978, 0x82F779E0, 0x82F77A5C, 0x82F77B24, 0x82F77DF4, 0x82F77ECC, 0x82F78088, 0x82F780F0, 0x82F78238, 0x82F782C0, 0x82F7836C, 0x82F78388, 0x82F78464, 0x82F78504, 0x82F7850C, 0x82F78660]
+
+# 830C7318 bounds r9 to 0..14, unsigned halfword offsets at 823D8C00, base 830C7030.
+[[switch]]
+at = 0x830C73A0
+targets = [0x830C73E4, 0x830C73EC, 0x830C73F4, 0x830C73FC, 0x830C7404, 0x830C740C, 0x830C7414, 0x830C741C, 0x830C7424, 0x830C742C, 0x830C7434, 0x830C7440, 0x830C7448, 0x830C7450, 0x830C7458]
+
+# 83234F44 bounds r29 to 0..15, unsigned halfword offsets at 82410DF8, base 83234D74.
+[[switch]]
+at = 0x8323527C
+targets = [0x83234D74, 0x83235280]
+
+# 832C3A98 bounds r11 to 0..34, unsigned halfword offsets at 824116B0, base 832C3ACC.
+[[switch]]
+at = 0x832C3AC8
+targets = [0x832C3ACC, 0x832C3ADC, 0x832C3AEC, 0x832C3B24, 0x832C3B3C, 0x832C3B60, 0x832C3B94, 0x832C3BB0, 0x832C3BD4, 0x832C3E34, 0x832C3EAC, 0x832CBFB4]
+

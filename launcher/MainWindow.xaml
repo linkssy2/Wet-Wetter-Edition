@@ -1,0 +1,243 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Wet: Wetter Edition"
+ Width="1080" Height="644" WindowStyle="None" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
+ Background="#141310" Foreground="#F5E9C9" FontFamily="Segoe UI" FontSize="17">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Ink" Color="#171614"/>
+  <SolidColorBrush x:Key="Paper" Color="#F4E7C3"/>
+  <SolidColorBrush x:Key="Muted" Color="#C7BCA5"/>
+  <SolidColorBrush x:Key="Active" Color="#BF211C"/>
+  <SolidColorBrush x:Key="Selected" Color="#FFF9E8"/>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="{DynamicResource Ink}"/>
+   <Setter Property="Foreground" Value="{DynamicResource Paper}"/>
+   <Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="HorizontalContentAlignment" Value="Left"/>
+   <Setter Property="VerticalContentAlignment" Value="Center"/>
+   <Setter Property="FontFamily" Value="Segoe UI Semibold"/>
+   <Setter Property="Padding" Value="13,6"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Grid Background="Transparent">
+      <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="2" RenderTransformOrigin=".5,.5">
+       <Border.RenderTransform><SkewTransform AngleX="-8"/></Border.RenderTransform>
+      </Border>
+      <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                        VerticalAlignment="Center"/>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <MultiDataTrigger>
+       <MultiDataTrigger.Conditions>
+        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+        <Condition Binding="{Binding ForceCursor, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/>
+       </MultiDataTrigger.Conditions>
+       <Setter Property="BorderBrush" Value="{DynamicResource Paper}"/>
+      </MultiDataTrigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+       <Setter Property="Foreground" Value="{DynamicResource Selected}"/>
+       <Setter Property="Background" Value="{DynamicResource Active}"/>
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value=".78"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".55"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Action" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="FontFamily" Value="Impact, Segoe UI Black"/>
+   <Setter Property="FontSize" Value="35"/>
+   <Setter Property="Height" Value="59"/>
+   <Setter Property="Padding" Value="20,0"/>
+   <Setter Property="Margin" Value="0,0,0,5"/>
+  </Style>
+  <Style x:Key="TitleAction" TargetType="Button" BasedOn="{StaticResource Action}">
+   <Setter Property="FontSize" Value="29"/>
+   <Setter Property="Foreground" Value="#B3B598"/>
+   <Setter Property="Height" Value="50"/>
+   <Setter Property="Margin" Value="0"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="Button">
+     <Grid Background="Transparent">
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,8,0">
+       <StackPanel.Effect><DropShadowEffect Direction="270" ShadowDepth="3" BlurRadius="2" Opacity=".85"/></StackPanel.Effect>
+       <TextBlock Name="Star" Text="★" Foreground="#F7E8BB" FontFamily="Segoe UI Symbol" FontSize="20"
+                  VerticalAlignment="Center" Margin="0,3,5,0" Visibility="Hidden"/>
+       <ContentPresenter VerticalAlignment="Center"/>
+      </StackPanel>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <MultiDataTrigger>
+       <MultiDataTrigger.Conditions>
+        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+        <Condition Binding="{Binding ForceCursor, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/>
+       </MultiDataTrigger.Conditions>
+       <Setter Property="Foreground" Value="#FFF3CF"/>
+      </MultiDataTrigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+       <Setter Property="Foreground" Value="#FFF3CF"/>
+       <Setter TargetName="Star" Property="Visibility" Value="Visible"/>
+      </Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter Property="Foreground" Value="#FF8062"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".65"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Setting" TargetType="CheckBox">
+   <Setter Property="Foreground" Value="{DynamicResource Paper}"/>
+   <Setter Property="Background" Value="{DynamicResource Ink}"/>
+   <Setter Property="FontSize" Value="18"/>
+   <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="CheckBox">
+     <Border Background="{TemplateBinding Background}" Padding="10,2">
+      <StackPanel Orientation="Horizontal">
+       <Border BorderBrush="{TemplateBinding Foreground}" BorderThickness="2" Width="19" Height="19" Margin="0,0,11,0">
+        <Path x:Name="Check" Stroke="{TemplateBinding Foreground}" StrokeThickness="2.5"
+              Data="M2,7 L6,11 13,3" Visibility="Hidden"/>
+       </Border>
+       <ContentPresenter VerticalAlignment="Center"/>
+      </StackPanel>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsChecked" Value="True"><Setter TargetName="Check" Property="Visibility" Value="Visible"/></Trigger>
+      <MultiDataTrigger>
+       <MultiDataTrigger.Conditions>
+        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
+        <Condition Binding="{Binding ForceCursor, RelativeSource={RelativeSource AncestorType=Window}}" Value="False"/>
+       </MultiDataTrigger.Conditions>
+       <Setter Property="FontWeight" Value="SemiBold"/>
+      </MultiDataTrigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+       <Setter Property="Foreground" Value="{DynamicResource Selected}"/>
+       <Setter Property="Background" Value="{DynamicResource Active}"/>
+      </Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="Caption" TargetType="TextBlock">
+   <Setter Property="FontFamily" Value="Consolas"/>
+   <Setter Property="FontSize" Value="15"/>
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+  </Style>
+ </Window.Resources>
+ <Viewbox Stretch="Uniform">
+  <Grid Width="1080" Height="644" Background="{DynamicResource Ink}" ClipToBounds="True">
+   <!-- Original screen print. The title, skyline and moving elements remain separate. -->
+   <Canvas x:Name="Poster" Background="#EDDCAF" IsHitTestVisible="False">
+    <Ellipse Canvas.Left="554" Canvas.Top="58" Width="462" Height="462" Fill="#CE261C"/>
+    <Canvas x:Name="Spray"/>
+    <Path Fill="#D35934" Data="M390,511 L480,452 529,465 693,367 743,398 864,359 1080,485 1080,644 373,644Z"/>
+    <Path Fill="#86251A" Data="M410,562 L662,424 752,454 915,386 1080,422 1080,644 408,644Z"/>
+    <Path Fill="#171614" Data="M320,595 L492,495 551,521 613,501 768,530 868,470 933,483 1015,443 1080,430 1080,644 311,644Z"/>
+    <Canvas x:Name="Towers"/>
+    <Path Fill="#171614" Data="M819,518 L819,476 844,476 844,449 861,449 861,416 873,416 873,382 882,382 887,340 892,382 901,382 901,416 914,416 914,449 933,449 933,476 963,476 963,518Z
+     M828,412 Q864,413 887,381 Q911,410 946,412 L928,421 849,421Z
+     M804,439 Q849,442 887,410 Q929,442 971,439 L951,452 826,452Z
+     M786,466 Q848,468 887,441 Q931,468 989,466 L967,480 810,480Z"/>
+    <Canvas x:Name="Flight" Canvas.Left="712" Canvas.Top="44">
+     <Path Fill="#171614" Data="M0,11 Q14,9 18,20 Q21,6 39,5 Q25,12 19,27 Q12,14 0,11Z
+            M59,0 Q69,0 72,9 Q79,2 87,5 Q78,5 72,14 Q67,6 59,0Z
+            M116,52 Q126,49 132,55 Q139,44 151,44 Q140,49 133,60 Q126,53 116,52Z"/>
+    </Canvas>
+    <Canvas Canvas.Left="528" Canvas.Top="221">
+     <Canvas.RenderTransform><RotateTransform Angle="-9"/></Canvas.RenderTransform>
+     <TextBlock Canvas.Left="96" Canvas.Top="-45" FontFamily="Impact, Segoe UI Black" FontSize="33"
+                Foreground="#171614" Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}"/>
+     <Path Fill="#171614" Data="M-15,12 L89,-3 66,5 183,4 147,11 456,12 401,18 519,16 480,38 493,37 461,66 410,67 356,221 283,229 346,59 318,59 311,89 257,90 251,106 294,104 280,148 233,149 221,179 277,171 263,223 146,231 211,61 188,60 109,224 44,234 69,143 23,234 -40,239 -3,55 -39,47 -9,35 -34,37Z"/>
+     <Path Fill="#EFDEB5" Data="M-16,9 L47,5 17,145 86,2 148,-1 104,131 171,0 234,-1 124,202 57,207 80,126 27,209 -38,211Z
+               M243,0 L349,-3 327,47 274,50 263,79 308,77 289,120 244,124 229,160 287,157 267,198 151,204Z
+               M358,-2 L500,-6 475,45 423,49 355,191 292,196 366,49 337,50Z"/>
+     <Path Fill="#171614" Data="M-49,92 L193,58 36,88 67,86 -40,112Z M35,174 L284,142 174,161Z M316,168 L439,134 333,154Z M257,27 L497,6 398,21Z"/>
+     <Canvas x:Name="Distress"/>
+    </Canvas>
+    <Path Fill="#171614" Data="M0,0 L520,0 482,156 494,125 449,342 458,315 416,554 435,509 410,644 0,644Z"/>
+    <Path Fill="#171614" Data="M533,-5 L463,309 492,153Z M460,268 L489,180 427,478Z M520,0 L573,0 531,12 541,39 500,112Z"/>
+    <Canvas x:Name="Dust"/>
+    <Canvas x:Name="Reel"/>
+   </Canvas>
+   <!-- Artwork is decoded only from the player's verified menu archives. -->
+   <Grid x:Name="TitleArt" Visibility="Collapsed">
+    <Grid x:Name="TitleFrames" Height="608" VerticalAlignment="Top">
+     <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+     <Image x:Name="Sharp" Stretch="UniformToFill"/>
+     <Image x:Name="Soft" Stretch="UniformToFill" Opacity="0"/>
+    </Grid>
+    <Grid x:Name="TitleLabels">
+     <TextBlock Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" FontFamily="Impact, Segoe UI Black"
+                FontSize="26" Foreground="#F4E7C3" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="617,440,0,0">
+      <TextBlock.RenderTransform><RotateTransform Angle="-11"/></TextBlock.RenderTransform>
+      <TextBlock.Effect><DropShadowEffect ShadowDepth="2" Direction="270" BlurRadius="1"/></TextBlock.Effect>
+     </TextBlock>
+     <Grid Height="36" VerticalAlignment="Bottom" Margin="18,0,18,0">
+      <Grid.ColumnDefinitions>
+       <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+      </Grid.ColumnDefinitions>
+      <TextBlock Style="{StaticResource Caption}" FontSize="13" VerticalAlignment="Center" FontWeight="Bold"
+                 Text="{Binding Text, ElementName=Edition}"/>
+      <TextBlock Grid.Column="1" Text="{Binding Text, ElementName=Status}" ToolTip="{Binding Text, ElementName=Status}"
+                 Margin="16,0" TextAlignment="Center"
+                 TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource Paper}"/>
+      <TextBlock Grid.Column="2" Text="{Binding Text, ElementName=Keys}" Style="{StaticResource Caption}"
+                 VerticalAlignment="Center" FontSize="14"/>
+     </Grid>
+    </Grid>
+    <Grid x:Name="PaperPanel" Background="#5A060000">
+     <Viewbox Stretch="Fill"><Canvas x:Name="TornPaper" Width="1280" Height="720" ClipToBounds="True"/></Viewbox>
+    </Grid>
+   </Grid>
+   <Grid x:Name="Bar" VerticalAlignment="Top" Height="62" Background="Transparent">
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,12,15,0">
+     <Button x:Name="Min" AutomationProperties.Name="Minimize" Content="&#x2014;" FontSize="17" Margin="0,0,5,0"/>
+     <Button x:Name="Close" AutomationProperties.Name="Close" Content="&#x2715;" FontSize="17"/>
+    </StackPanel>
+   </Grid>
+   <StackPanel x:Name="Home" HorizontalAlignment="Left" VerticalAlignment="Top">
+    <Button x:Name="Play" Content="PLAY" Style="{StaticResource Action}"/>
+    <Button x:Name="Files" Content="GAME FILES" Style="{StaticResource Action}"/>
+    <Button x:Name="Preferences" Content="SETTINGS" Style="{StaticResource Action}"/>
+    <Button x:Name="Quit" Content="EXIT" Style="{StaticResource Action}"/>
+   </StackPanel>
+   <StackPanel x:Name="Side" Margin="49,58,0,0" HorizontalAlignment="Left" Width="341">
+    <StackPanel x:Name="Brand">
+     <TextBlock x:Name="Edition" Style="{StaticResource Caption}" Text="Wet: Wetter Edition" FontWeight="Bold"/>
+     <TextBlock x:Name="Page" FontFamily="Impact, Segoe UI Black" FontSize="39" Margin="0,14,0,12" Text="MAIN MENU"/>
+     <Rectangle Height="2" Fill="{DynamicResource Paper}" Margin="0,13,0,13"/>
+    </StackPanel>
+    <StackPanel x:Name="Settings" Visibility="Collapsed">
+     <CheckBox x:Name="Minimize" Content="Minimize on play" Style="{StaticResource Setting}"/>
+     <CheckBox x:Name="SkipIntro" Content="Skip intro logos" Style="{StaticResource Setting}"
+               ToolTip="Keep legal notices, prompts and story scenes."/>
+     <CheckBox x:Name="Reduce" Content="Reduce motion" Style="{StaticResource Setting}"/>
+     <CheckBox x:Name="Diagnostics" Content="Diagnostics for the next game" Style="{StaticResource Setting}"/>
+     <Button x:Name="Language" Content="Game language"
+             ToolTip="Click or press Left or Right to change. Auto follows Windows, with English as the fallback."/>
+     <Rectangle Height="1" Fill="{DynamicResource Muted}" Margin="0,5"/>
+     <Button x:Name="CheckUpdate" Content="Check for updates" Visibility="Collapsed"/>
+     <Button x:Name="Saves" Content="Open save folder"/>
+     <Button x:Name="Logs" Content="View game log"/>
+     <Button x:Name="Open" Content="Open game folder"/>
+    </StackPanel>
+    <StackPanel x:Name="GameFiles" Visibility="Collapsed">
+     <Button x:Name="Verify" Content="Verify installed files"/>
+     <Button x:Name="Scan" Content="Check source ISO"/>
+     <Button x:Name="Install" Content="INSTALL" Style="{StaticResource Action}" Visibility="Collapsed"/>
+     <Button x:Name="Build" Content="Rebuild WET"/>
+     <Button x:Name="ResetSource" Content="Reset source" Visibility="Collapsed"/>
+     <Button x:Name="Refresh" Content="Refresh status" Visibility="Collapsed"/>
+     <Button x:Name="Cancel" Content="Cancel verification" Visibility="Collapsed"/>
+     <Button x:Name="SetupLog" Content="View setup log"/>
+    </StackPanel>
+    <Button x:Name="Back" Content="&#x2190;   Back" Visibility="Collapsed" Margin="0,6,0,0"/>
+   </StackPanel>
+   <StackPanel x:Name="Footer" Margin="49,506,0,0" Width="330" VerticalAlignment="Top" HorizontalAlignment="Left">
+    <TextBlock x:Name="Status" Foreground="{DynamicResource Paper}" TextWrapping="Wrap" FontSize="16" MaxHeight="66"
+               TextTrimming="CharacterEllipsis" Text="Checking installation…"/>
+    <TextBlock x:Name="Keys" Style="{StaticResource Caption}" Text="↑ ↓  Select    Enter  OK    Esc  Back" Margin="0,14,0,0"/>
+   </StackPanel>
+  </Grid>
+ </Viewbox>
+</Window>

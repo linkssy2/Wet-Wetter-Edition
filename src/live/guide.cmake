@@ -1,0 +1,7 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../../third_party/rexliveless/CMakeLists.txt")
+add_library(wet_guide STATIC "${CMAKE_CURRENT_LIST_DIR}/guide.cpp")
+target_include_directories(wet_guide PRIVATE "${XEX_SDK_DIR}/runtime" "${imgui_SOURCE_DIR}")
+target_compile_definitions(wet_guide PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
+target_compile_options(wet_guide PRIVATE -fno-strict-aliasing)
+rexglue_guide_attach(wet_guide)
+target_link_libraries(WET PRIVATE wet_guide)
