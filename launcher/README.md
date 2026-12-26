@@ -14,7 +14,7 @@ Use the mouse, arrow keys or a controller. Press Enter or A to choose and Escape
 
 ## Build and check
 
-Run `.\tools\build_launcher.ps1` from PowerShell on Windows with .NET Framework 4.8. The optional `-Testing` switch expects a built, installed game and its ISO. It checks both path contracts, the media and binaries, cancellation, controller navigation and offscreen WPF layouts. It never starts the game. Find the test log and stills in `launcher/test-output`. Run `.\launcher\art.ps1` only when regenerating the icon and cursor shared with the host.
+Run `.\tools\build_launcher.ps1` from PowerShell on Windows with .NET Framework 4.8. For packaging, use `-Shipping` to build only the portable code paths under `out/build/shipping/launcher`. The optional `-Testing` switch expects a built, installed game and its ISO. It checks both path contracts, the media and binaries, cancellation, controller navigation and offscreen WPF layouts. It never starts the game. Find the test log and stills in `launcher/test-output`. Run `.\launcher\art.ps1` only when regenerating the icon and cursor shared with the host.
 
 The development launcher uses workspace scripts and developer tools for installation. The normal build prepares local shaders and a Direct3D 12 starter cache when available. No title update or DLC is required by this base-disc build.
 
@@ -26,6 +26,6 @@ The manifest calls `Play WET.exe prepare --game=<path>` for an ISO or extracted 
 
 ## Portable updates
 
-Use **Settings → Check for updates**. A private build without a release feed reports that locally. When the launcher finds a new stable version, select **Install … and restart** to confirm. RecompLauncher handles updates for installations it manages.
+Use **Settings → Check for updates**. The standalone 0.1 build checks the configured repository. While the project is private, authorized testers can supply a read-only token through `WET_GITHUB_TOKEN`. Drafts and prereleases are skipped. When the launcher finds a new stable version, select **Install … and restart** to confirm. RecompLauncher handles updates for installations it manages.
 
 After restart, select **Prepare** if prompted. WET verifies and reuses the installed disc files. If a download fails, check for updates again to retry. For details, see `support/launcher/updates.log` and the [Windows guide](../tools/release/Read%20me.md).

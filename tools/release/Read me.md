@@ -21,9 +21,9 @@ The launcher’s **Skip intro logos** setting is off by default. It skips the fi
 
 ## Updates
 
-This private test build has no public feed. **Launcher Settings → Check for updates** will report that without contacting a server. RecompLauncher manages its own installs.
+Choose **Launcher Settings → Check for updates** to look for a newer stable Windows release. The launcher ignores drafts and prereleases. While the repository is private, authorized testers can provide a read-only GitHub token scoped to this repository through the launcher's `WET_GITHUB_TOKEN` environment variable. Keep tokens out of the installation folder and logs. RecompLauncher manages its own installs.
 
-On a standalone build with a release feed, close the game and check for updates. Confirm **Install** to download the offered version, check its files and restart the launcher. If **Prepare** appears, use it to rebuild from the installed disc. The updater keeps saves, settings and local caches. If a package file has been edited, keep a copy of your change and restore the original before retrying. See `support/launcher/updates.log` for details.
+Close the game before installing an update. Confirm **Install** to download the offered version, check its files and restart the launcher. If **Prepare** appears, use it to rebuild from the installed disc. The updater keeps saves, settings and local caches. If a package file has been edited, keep a copy of your change and restore the original before retrying. See `support/launcher/updates.log` for details.
 
 ## Playing
 

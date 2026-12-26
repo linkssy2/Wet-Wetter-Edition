@@ -300,7 +300,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR command, int) {
     logx::Init((app::ExeDir() / "logs").string(), log, relaunched);
     app::Load();
     if (app::kGame.init) app::kGame.init();
-    if (!diag::kShipping) {
+    if (logx::ReportsEnabled()) {
         if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XEX);
         else app::LogSystem();
     }

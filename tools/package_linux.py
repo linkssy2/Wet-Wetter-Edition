@@ -1,4 +1,4 @@
-"""Build and verify the private Linux x86-64 ZIP without any player or disc files."""
+"""Build and verify the Linux x86-64 ZIP without any player or disc files."""
 import argparse
 import hashlib
 import json
@@ -13,6 +13,8 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from package_windows import ROOT, TOOLS, PAYLOAD, SUMS, XEX_SHA1, notices, release_metadata, require, sums
+sys.path.insert(0, str(ROOT / "linux"))
+import update_layout
 
 NAME = "WET-Linux"
 BUILD = ROOT / "out/build/linux-native"
@@ -20,9 +22,8 @@ OUTPUT = ROOT / "out/dist-linux-contact01" / (NAME + ".zip")
 DEPS = ROOT.parent / "Crackdown/.deps/native-linux"
 LIB = Path("/usr/lib/x86_64-linux-gnu")
 LAUNCHER = PAYLOAD + "/linux"
-SCRIPTS = {"WET.sh", "Play WET.sh", LAUNCHER + "/recomplauncher.sh"}
-PROGRAMS = {"game/WET", "game/compiler/clang++", "game/compiler/ld.lld",
-            "game/compiler/xex_recomp", "game/compiler/wet_extract"}
+SCRIPTS = update_layout.SCRIPTS
+PROGRAMS = update_layout.PROGRAMS
 
 
 def relocated(path, temp):
@@ -78,7 +79,8 @@ def icon():
 def inputs(build, temp):
     release = ROOT / "tools/release/release.json"
     manager, info = release_metadata(ROOT / "recomplauncher.json", release)
-    require(info[:2] == (None, "0.1") and manager["name"] == "Wet: Wetter Edition", "Expected private WET 0.1")
+    require(info[0] in (None, "linkssy2/Wet-Wetter-Edition") and manager["name"] == "Wet: Wetter Edition",
+            "Unexpected Linux release identity")
     for action in ("prepare", "start"):
         manager[action]["program"] = [LAUNCHER + "/recomplauncher.sh"]
     manager["prepare"]["label"] = "Verify your WET disc, build the game and prepare Vulkan shaders"
@@ -91,9 +93,11 @@ def inputs(build, temp):
                                b"Run WET.sh and choose Install. Keep your original media backed up.\n")
     yield "game/linux/wet.cur", ROOT / "launcher/wet.cur"
     yield "game/linux/WET.png", icon()
-    for name in ("frontend.py", "setup.py", "build_guest.py", "recomplauncher.sh"):
+    for name in ("frontend.py", "setup.py", "build_guest.py", "recomplauncher.sh", "language.py", "update_layout.py"):
         yield LAUNCHER + "/" + name, ROOT / "linux" / name
     yield PAYLOAD + "/release.json", release
+    for name in ("check_updates.py", "install_update.py"):
+        yield PAYLOAD + "/" + name, release.parent / name
     yield PAYLOAD + "/title_art.py", ROOT / "launcher/title_art.py"
     for name in ("config/disc.sha256", "config/windows-defaults.txt", *(f"tools/{t}.py" for t in TOOLS)):
         yield PAYLOAD + "/" + name, ROOT / name
@@ -122,6 +126,7 @@ def checked(build, temp):
         require(name.casefold() not in seen and "\\" not in name and ":" not in name and
                 not any(part in ("", ".", "..") for part in name.split("/")), f"Unsafe or duplicate path {name}")
         seen.add(name.casefold())
+        require(update_layout.owned(name), f"Updater cannot replace {name}")
         require((not name.startswith("assets/") or name == "assets/SETUP.txt")
                 and not name.endswith((".iso", ".xex", ".lu", ".bin", ".log", ".DAT", ".dll", "/WET.so"))
                 and not set(name.split("/")) & {"hdd", "cache", "logs", "work"}, f"Private data in {name}")
@@ -140,14 +145,14 @@ def checked(build, temp):
         if name == "game/WET":
             require(all(key in data for key in (b"WET.so\0", b"--prepare-shaders\0", XEX_SHA1.encode())),
                     "Expected the native WET host with shader preparation")
-            require(not any(key in data for key in (b"WET_PAD", b"WET_FRAME_TIMES", b"WET_VIEW_CAPTURE")),
+            require(not any(key in data for key in (b"WET_PAD", b"WET_FRAME_TIMES", b"WET_VIEW_CAPTURE", b"XEX_CAPTURE_DIR")),
                     "Replay switches in shipping host")
         yield name, data
-    require(all(name.casefold() in seen for name in SCRIPTS | PROGRAMS), "Missing launcher or compiler")
+    require(all(name.casefold() in seen for name in update_layout.REQUIRED), "Incomplete Linux release")
 
 
 def mode(name):
-    return stat.S_IFREG | (0o755 if name in SCRIPTS or name in PROGRAMS else 0o644)
+    return stat.S_IFREG | update_layout.mode(name)
 
 
 def verify(archive, hashes):

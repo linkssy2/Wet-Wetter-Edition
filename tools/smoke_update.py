@@ -1,4 +1,4 @@
-"""Exercise a packaged WET Windows launcher through a private loopback-only update."""
+"""Check live GitHub access, then exercise packaged WPF updates on an isolated loopback fixture."""
 import argparse
 from contextlib import contextmanager
 import ctypes as c
@@ -28,7 +28,7 @@ CHECKSUMS = "support/SHA256SUMS"
 README = "support/Read me.md"
 PACKAGE = WRAPPER + ".zip"
 APP = "WET Launcher.exe"
-REPO = "fixture/WET"
+REPO = "linkssy2/Wet-Wetter-Edition"
 
 
 def contents(archive):
@@ -48,8 +48,8 @@ def contents(archive):
         expected = {f"{sha}  {name}" for name, sha in hashes.items() if name != CHECKSUMS}
         require(len(lines) == len(expected) and set(lines) == expected, "ZIP inventory differs from contents")
         meta = json.loads(z.read(f"{WRAPPER}/{IDENTITY}"))
-        require(meta["repo"] is None and re.fullmatch(r"\d+\.\d+(?:\.\d+)?", meta["version"]),
-                "This local test requires an unconfigured WET release and numeric version")
+        require(meta["repo"] == REPO and re.fullmatch(r"\d+\.\d+(?:\.\d+)?", meta["version"]),
+                "This local test requires the configured WET release and numeric version")
         return hashes, meta
 
 
@@ -178,8 +178,7 @@ def feed(case, report):
 
     with ThreadingHTTPServer(("127.0.0.1", 0), Local) as http:
         report["port"] = http.server_port
-        marker = case / ".wet-qa.json"
-        marker.write_text(json.dumps(dict(port=http.server_port, sha256=report["future_sha256"])), encoding="utf-8")
+        require(digest(archive) == report["future_sha256"], "Private fixture changed")
         worker = threading.Thread(target=http.serve_forever, daemon=True)
         worker.start()
         try:
@@ -187,20 +186,55 @@ def feed(case, report):
         finally:
             http.shutdown()
             worker.join()
-            marker.unlink()
+
+
+@contextmanager
+def mock_transport(root, port, keep):
+    # Isolated embedded Python loads DLLs before Lib. Supply only a test HTTP
+    # package there. Never change a shipping file or ship a test URL switch.
+    require(root.parent.parent == TESTS and root.name == WRAPPER, "Requires a disposable test install")
+    kit = root / "support/payload/python"
+    stub = kit / "DLLs/http"
+    stub.mkdir()
+    paths = []
+    try:
+        for name in ("__init__.py", "client.py"):
+            dest = stub / name
+            data = (kit / "Lib/http" / name).read_bytes()
+            if name == "client.py":
+                data += f"""
+class HTTPSConnection(HTTPConnection):
+    def __init__(self, host, timeout):
+        self.origin = host
+        super().__init__("127.0.0.1", {port}, timeout=timeout)
+    def request(self, method, path, headers):
+        if method != "GET" or "Authorization" in headers:
+            raise ValueError("Unexpected private test request")
+        super().request(method, "/" + self.origin + path, headers=headers)
+""".encode()
+            dest.write_bytes(data)
+            paths.append(dest)
+            keep[dest.relative_to(root).as_posix()] = digest(dest)
+        yield
+    finally:
+        for path in paths:
+            path.unlink()
+            keep.pop(path.relative_to(root).as_posix())
+        stub.rmdir()
 
 
 def drive(case, report, original, updated):
     root = case / WRAPPER
     launcher = root / APP
     log = root / "support/launcher/updates.log"
-    report["preserved"] = keep = seed(root)
+    keep = seed(root)
+    report["preserved"] = keep.copy()
     report["before"] = verify(root, original, keep)
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(
         ("WET_", "RECOMPLAUNCHER", "REXLIVELESS_", "XEX_", "PYTHON", "PATH", "VIRTUAL_ENV"))}
     env.update(PATH=str(Path(os.environ["SystemRoot"]) / "System32"), WET_REXLIVELESS="0", SDL_AUDIO_DRIVER="dummy")
     payload = root / "support/payload"
-    for mode, expected in (("standalone", "This private build has no release feed configured."),
+    for mode, expected in (("standalone", "Private or unavailable release feed. Check GitHub access for Wet: Wetter Edition."),
                            ("managed", "RecompLauncher manages updates for this installation.")):
         checked = subprocess.run([payload / "python/python.exe", "-I", "-B", "-X", "utf8", payload / "check_updates.py"],
                                  cwd=case, capture_output=True, timeout=30, encoding="utf-8",
@@ -267,8 +301,7 @@ def drive(case, report, original, updated):
             if lock:
                 kernel.CloseHandle(w.HANDLE(lock))
             raise RuntimeError("Close the active launcher before this private run")
-        with feed(case, report) as state:
-            env.update(WET_QA_INSTALL=str(root), WET_QA_PORT=str(report["port"]))
+        with feed(case, report) as state, mock_transport(root, report["port"], keep):
             block = c.create_unicode_buffer("\0".join(f"{k}={v}" for k, v in sorted(env.items())) + "\0")
             startup, proc = Startup(cb=c.sizeof(Startup), desktop=desk), Process()
             check(kernel.CreateProcessW(str(launcher), None, None, None, False, subprocess.CREATE_NO_WINDOW | 0x404,
@@ -316,7 +349,7 @@ def drive(case, report, original, updated):
             after = activate(restarted, "No repeat offer", "CHECK READY")
             require(f"Version {report['next_version']} is up to date." in after and "update|" not in after,
                     "Expected the new version with no repeat offer")
-            if tuple(map(int, report["version"].split("."))) >= (0, 1, 14):
+            if report["version"] == "0.1" or tuple(map(int, report["version"].split("."))) >= (0, 1, 14):
                 # The private future ZIP retains the candidate's language picker.
                 pid, hwnd = restarted
                 prefs = root / "game/settings.toml"
@@ -356,7 +389,7 @@ def main():
             and evidence.resolve() == evidence and not case.exists(), "Choose a new private test name")
     evidence.mkdir(parents=True)
     case.mkdir(parents=True)
-    report = dict(status="failed", case=str(case), transport="loopback only")
+    report = dict(status="failed", case=str(case), transport="live anonymous check, loopback transport for update simulation")
     try:
         original, updated = fixture(args.archive.resolve(), case, report, args.launchers)
         drive(case, report, original, updated)

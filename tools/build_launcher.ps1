@@ -1,4 +1,4 @@
-param([switch]$Testing)
+param([switch]$Testing, [switch]$Shipping)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $source = Join-Path $root 'launcher'
@@ -24,9 +24,15 @@ if ($Testing) {
     & "$stage\tests.exe" $root
     if ($LASTEXITCODE) { throw "Launcher tests failed ($LASTEXITCODE)." }
 } else {
-    & $compiler /target:winexe "/out:$root\WET Launcher.exe" @common @ui
+    $dest = $root
+    if ($Shipping) {
+        $dest = Join-Path $root 'out/build/shipping/launcher'
+        [void][IO.Directory]::CreateDirectory($dest)
+        $common += '/define:SHIPPING'
+    }
+    & $compiler /target:winexe "/out:$dest\WET Launcher.exe" @common @ui
     if ($LASTEXITCODE) { throw "Launcher compilation failed ($LASTEXITCODE)." }
-    & $compiler /target:winexe "/out:$root\Play WET.exe" @common "$source\Play.cs"
+    & $compiler /target:winexe "/out:$dest\Play WET.exe" @common "$source\Play.cs"
     if ($LASTEXITCODE) { throw "Direct play compilation failed ($LASTEXITCODE)." }
 }
 

@@ -22,7 +22,7 @@ NAME = "WET-Windows"
 SUMS = "support/SHA256SUMS"
 PAYLOAD = "support/payload"
 APPS = ("WET Launcher.exe", "Play WET.exe")
-TOOLS = ("portable", "portable_compile", "prepare", "extract_xdvdfs", "wet_menu", "wet_archive", "wet_hud", "wet_shaders")
+TOOLS = ("portable", "portable_compile", "prepare", "xdvdfs", "wet_menu", "wet_archive", "wet_hud", "wet_shaders")
 PROGRAMS = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
 CRT = PROGRAMS / "Microsoft Visual Studio/2022/BuildTools/VC/Redist/MSVC/14.44.35112/x64/Microsoft.VC143.CRT"
 PYTHON = ROOT.parent / "Bodycount/out/launcher/python"
@@ -59,7 +59,7 @@ def release_metadata(manager, standalone):
 def check_host(data):
     require("--prepare-shaders".encode("utf-16-le") in data, "Expected the normal host with shader preparation")
     require(XEX_SHA1.encode("ascii") + b"\0" in data, "Wrong WET disc identity in shipping host")
-    for flag in ("WET_PAD", "BODYCOUNT_VERIFY_SYNC", "REXLIVELESS_LOOPBACK_SLOT", "WET_VIEW_CAPTURE", "WET_FRAME_TIMES"):
+    for flag in ("WET_PAD", "BODYCOUNT_VERIFY_SYNC", "REXLIVELESS_LOOPBACK_SLOT", "WET_VIEW_CAPTURE", "WET_FRAME_TIMES", "XEX_CAPTURE_DIR"):
         require(flag.encode() not in data and flag.encode("utf-16-le") not in data,
                 f"Development switch {flag} in shipping WET.exe")
 
@@ -127,8 +127,9 @@ def inputs(build, kit):
         require(manifest[action]["program"] == [APPS[1]] and manifest[action]["args"] == args,
                 f"Unexpected RecompLauncher {action} command")
     require(manifest["prepare"]["done"] == ["{install}/game/.wet-ready.json"], "Wrong setup marker")
-    for name in (*APPS, "recomplauncher.json"):
-        yield name, ROOT / name
+    for name in APPS:
+        yield name, build / "launcher" / name
+    yield "recomplauncher.json", ROOT / "recomplauncher.json"
     yield "assets/SETUP.txt", ROOT / "tools/release/SETUP.txt"
     yield "support/Read me.md", ROOT / "tools/release/Read me.md"
     for name in ("release.json", "check_updates.py", "install_update.py"):
@@ -182,6 +183,8 @@ def checked(build, kit):
                 check_host(data)
                 check_scene_pipelines(data, (ROOT / "src/common/msaa_recipes.h").read_text("ascii"))
             if name in APPS:
+                for dev in ("prepare.cmd", "build.cmd", ".cache\\", "Programs\\Python", "WET_TEST", "WET_PAD", "out\\build\\release"):
+                    require(dev.encode("utf-16-le") not in data, f"Development code {dev} in {name}")
                 require("portable.py".encode("utf-16-le") in data, f"Rebuild the portable launcher {name}")
             if name == APPS[0]:
                 require("install_update.py".encode("utf-16-le") in data, "Rebuild the update-enabled launcher")

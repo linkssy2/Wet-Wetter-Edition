@@ -140,7 +140,9 @@ namespace Wet
                 Click("ResetSource", () => SelectSource(null));
                 Click("Refresh", () => Setup("ready"));
             }
+#if !SHIPPING
             else Click("Build", () => Setup("build"));
+#endif
             Click("Cancel", Cancel);
             Click("SetupLog", () => View(setupLog));
             Guard(() => {
@@ -298,7 +300,7 @@ namespace Wet
             string path = Path.Combine(Runtime.Game, "settings.toml");
             bool existing = File.Exists(path);
             if (!existing && step == 0) return 0;
-            string source = existing ? path : Path.Combine(Runtime.Portable ? Runtime.Payload : Runtime.Root,
+            string source = existing ? path : Path.Combine(Runtime.ConfigRoot,
                 @"config\windows-defaults.txt");
             string text = File.ReadAllText(source, new UTF8Encoding(false, true));
             // Only edit the root key in the game's flat settings. Preserve other fields and comments.
@@ -414,12 +416,14 @@ namespace Wet
                 if (Keyboard.FocusedElement == Button("Files")) Button("Play").Focus();
                 return;
             }
+#if !SHIPPING
             Guard(() => {
                 string media = Runtime.CheckMedia(Runtime.Disc);
                 string build = Runtime.CheckBuild(Runtime.Game);
                 Button("Play").Content = media != null ? "INSTALL" : build != null ? "GAME SETUP" : "PLAY";
                 Status(media ?? build ?? "Ready to play");
             });
+#endif
         }
 
         async void Play()
@@ -431,7 +435,9 @@ namespace Wet
                 Show("GameFiles");
                 if (action == "INSTALL") Setup("scan");
                 else if (action == "PREPARE") Setup("reprepare");
+#if !SHIPPING
                 else { Status(Runtime.CheckBuild(Runtime.Game) ?? "Build ready. Go back to play."); Button("Build").Focus(); }
+#endif
                 return;
             }
             bool diagnostics = On("Diagnostics");
@@ -464,7 +470,9 @@ namespace Wet
                 if (page == "GameFiles" && !running)
                 {
                     if (Runtime.Portable) { Setup("scan"); return; }
+#if !SHIPPING
                     Status("Disc changed. Check the source ISO again.");
+#endif
                 }
             }
             bool active = (game != null && !game.HasExited) || Runtime.Running();
@@ -499,6 +507,7 @@ namespace Wet
             Status("Cancelling after the current file…");
         }
 
+#if !SHIPPING
         // Only fixed local commands are passed to cmd.exe. The scripts resolve and verify player files.
         int Run(string command)
         {
@@ -507,6 +516,7 @@ namespace Wet
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Runtime.Root,
                 RedirectStandardOutput = true
             };
+            start.EnvironmentVariables.Remove("WET_GITHUB_TOKEN");
             if (marker != null) start.EnvironmentVariables["WET_CANCEL_FILE"] = marker;
             else start.EnvironmentVariables.Remove("WET_CANCEL_FILE");
             using (var log = new StreamWriter(setupLog, true))
@@ -532,6 +542,7 @@ namespace Wet
             }
         }
 
+#endif
         async void Setup(string operation) { await Prepare(operation); }
 
         int PortableSetup(string operation)
@@ -593,6 +604,9 @@ namespace Wet
                        install ? "Installing and building WET. This can take several minutes." :
                        operation == "verify" ? "Verifying all extracted files…" : "Building WET. View setup log for progress.");
                 int code = await Task.Run(() => Runtime.Exclusive(delegate {
+#if SHIPPING
+                    return PortableSetup(operation);
+#else
                     if (Runtime.Portable) return PortableSetup(operation);
                     if (scan) return Run("prepare.cmd --verify");
                     if (operation == "verify") return Run("prepare.cmd --verify-files");
@@ -610,6 +624,7 @@ namespace Wet
                         if (cancelled) return 1;
                     }
                     return Run("build.cmd");
+#endif
                 }));
                 if (File.Exists(marker)) { Status("Cancelled. You can safely retry setup."); return; }
                 if (code != 0) throw new InvalidOperationException("Setup stopped (" + code + "). View the setup log, correct the problem and retry.");
@@ -626,7 +641,9 @@ namespace Wet
                 }
                 else if (operation == "verify") Status("Installed files verified.");
                 else if (Runtime.Portable) Status("WET is ready. Go back to play.");
+#if !SHIPPING
                 else Status(Runtime.CheckMedia(Runtime.Disc) ?? Runtime.CheckBuild(Runtime.Game) ?? "Build complete. Go back to play.");
+#endif
             }
             catch (Exception error) { Status(error.GetBaseException().Message); }
             finally

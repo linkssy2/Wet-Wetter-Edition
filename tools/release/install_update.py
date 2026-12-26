@@ -1,10 +1,10 @@
-"""Windows standalone updates, following Crackdown's verified full-package path."""
+"""Standalone Windows and Linux updates from verified full packages."""
 import argparse
 from contextlib import contextmanager
 import ctypes
 import hashlib
 from hashlib import sha256
-from http.client import HTTPConnection, HTTPSConnection, HTTPException
+from http.client import HTTPSConnection, HTTPException
 import json
 import os
 from pathlib import Path, PureWindowsPath
@@ -20,7 +20,7 @@ import zlib
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from check_updates import LIMIT, PACKAGE, install_asset, latest_release, private_test, release_info, version
+from check_updates import LIMIT, PACKAGE, PLATFORM, api_headers, install_asset, latest_release, release_info, version
 
 PAYLOAD = "support/payload/"
 IDENTITY = PAYLOAD + "release.json"
@@ -36,6 +36,10 @@ REQUIRED = {LAUNCHER, HOST, "Play WET.exe", "recomplauncher.json", "assets/SETUP
             *(PAYLOAD + name for name in ("python/python.exe", "python/python312._pth", "tools/portable.py",
                                           "check_updates.py", "install_update.py", "tools/portable_compile.py",
                                           "tools/wet_shaders.py", "config/disc.sha256"))}
+LINUX = PACKAGE == "WET-Linux.zip"
+if LINUX:
+    from linux import update_layout
+    REQUIRED = update_layout.REQUIRED
 
 
 class RollbackError(RuntimeError):
@@ -55,6 +59,8 @@ def owned(name):
     if not name.isascii() or any(not part or part.endswith((" ", ".")) or PureWindowsPath(part).is_reserved()
                                  or re.search(r'[\\:*?"<>|~\x00-\x1f\x7f]', part) for part in name.split("/")):
         return False
+    if LINUX:
+        return update_layout.owned(name)
     return (name in REQUIRED or name == "support/Read me.md"
             or name.startswith((PAYLOAD, "support/licenses/", "game/compiler/config/", "game/compiler/include/",
                                 "game/compiler/xdk/"))
@@ -65,7 +71,7 @@ def owned(name):
 
 def local(root, name):
     path = root / name
-    require(path.resolve() == path and not path.is_symlink() and not path.is_junction(),
+    require(path.resolve() == path and not path.is_symlink() and (os.name != "nt" or not path.is_junction()),
             f"Refusing redirected file {name}.")
     return path
 
@@ -75,6 +81,11 @@ def digest(path):
         return None
     require(path.is_file(), f"Expected a file at {path}.")
     with path.open("rb") as stream:
+        if not hasattr(hashlib, "file_digest"):  # Ubuntu 22.04, Python 3.10
+            value = sha256()
+            for chunk in iter(lambda: stream.read(LIMIT), b""):
+                value.update(chunk)
+            return value.hexdigest()
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
@@ -89,29 +100,33 @@ def inventory(root):
                 "Unexpected or duplicate path in the release inventory.")
         seen.add(name.casefold())
         files[name] = value
-    require(REQUIRED <= files.keys(), "Incomplete Windows package.")
+    require(REQUIRED <= files.keys(), "Incomplete Linux package." if LINUX else "Incomplete Windows package.")
     require(digest(local(root, IDENTITY)) == files[IDENTITY], "The release settings have changed.")
     return files, sha256(data).hexdigest()
 
 
 def download(repo, tag, item, target):
-    test = private_test(repo)
-    require(repo or test, "No release feed configured.")
-    if test:
-        require(item["digest"] == "sha256:" + test["sha256"], "Unexpected private archive digest.")
-    host, path = "github.com", f"/{repo or 'fixture/WET'}/releases/download/{tag}/{PACKAGE}"
+    require(repo, "No release feed configured.")
+    host, path = "github.com", f"/{repo}/releases/download/{tag}/{PACKAGE}"
+    headers = {"User-Agent": PACKAGE[:-4], "Accept-Encoding": "identity"}
+    api = api_headers(repo)
+    if "Authorization" in api:
+        require(type(item.get("id")) is int and item["id"] > 0, "Missing GitHub release asset ID.")
+        host, path = "api.github.com", f"/repos/{repo}/releases/assets/{item['id']}"
+        headers.update(api)
+        headers["Accept"] = "application/octet-stream"
     size = item["size"]
     for attempt in range(2):
-        client = HTTPConnection("127.0.0.1", test["port"], timeout=25) if test else HTTPSConnection(host, timeout=25)
+        client = HTTPSConnection(host, timeout=25)
         try:
-            client.request("GET", "/" + host + path if test else path,
-                           headers={"User-Agent": "WET-Windows", "Accept-Encoding": "identity"})
+            client.request("GET", path, headers=headers)
             response = client.getresponse()
             if not attempt and response.status in (301, 302, 303, 307, 308):
                 location = urlsplit(response.getheader("Location", ""))
                 require(location.scheme == "https" and location.netloc in (
                     "release-assets.githubusercontent.com", "objects.githubusercontent.com"),
                     "Unexpected update download location.")
+                headers = {"User-Agent": PACKAGE[:-4], "Accept-Encoding": "identity"}
                 host = location.netloc
                 path = location.path + ("?" + location.query if location.query else "")
                 continue
@@ -124,7 +139,7 @@ def download(repo, tag, item, target):
                     value.update(block)
                     stream.write(block)
                     received += len(block)
-                    progress(5 + 65 * received // size, "Downloading Windows update")
+                    progress(5 + 65 * received // size, f"Downloading {PLATFORM} update")
             require(not response.read(1) and item["digest"] == "sha256:" + value.hexdigest(),
                     "The release download failed SHA-256 verification.")
             return
@@ -153,6 +168,10 @@ def extract(archive, new):
             with package.open(entry) as source, target.open("xb") as stream:
                 shutil.copyfileobj(source, stream, LIMIT)
             require(target.stat().st_size == entry.file_size)
+            if LINUX:
+                mode = update_layout.mode(name)
+                require(entry.external_attr >> 16 == stat.S_IFREG | mode, f"Invalid Linux permissions for {name}.")
+                target.chmod(mode)
             if name != SUMS:
                 files[name] = digest(target)
     expected, _ = inventory(new)
@@ -174,7 +193,8 @@ def plan(root, new):
         if digest(local(root, name)) == old[name]:
             changes[name] = (old[name], None)
     # The runtime and manager must both see that generated game code needs rechecking.
-    if any(n.startswith(("game/", PAYLOAD + "tools/", PAYLOAD + "config/")) for n in changes):
+    if any(n.startswith(("game/", PAYLOAD + "tools/", PAYLOAD + "config/")) or
+           (LINUX and n in (PAYLOAD + "linux/setup.py", PAYLOAD + "linux/build_guest.py")) for n in changes):
         marker = digest(local(root, READY))
         if marker is not None:
             if not local(root, PREPARE).exists():
@@ -212,6 +232,9 @@ def commit(root, stage, changes):
         files, manifest = inventory(root)
         require(manifest == changes[SUMS][1] and all(digest(local(root, n)) == sha for n, sha in files.items()),
                 "Installed update failed final verification.")
+        if LINUX:
+            require(all(os.access(local(root, n), os.X_OK) for n in update_layout.EXECUTABLES),
+                    "Linux programs need executable permissions.")
     except BaseException:
         failures = []
         for target, backup in reversed(journal):
@@ -229,6 +252,17 @@ def commit(root, stage, changes):
 
 @contextmanager
 def exclusive(root):
+    if LINUX:
+        import fcntl
+        # The game inherits this same lock from the launcher for its entire lifetime.
+        path = local(root, "game/.wet.lock")
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise ValueError("Close WET or wait for setup to finish.") from None
+            yield
+        return
     # Share the launcher's mutex so a launch can't race final installation or setup.
     kernel = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel.CreateMutexW.restype = ctypes.c_void_p
@@ -327,12 +361,12 @@ def install(root, tag, pid):
     info = release_info(local(root, IDENTITY))
     require(info, "No GitHub release has been configured.")
     repo, _, installed = info
-    require(version(tag) and version(tag) > installed and pid > 0)
+    require(version(tag) and version(tag) > installed and (LINUX or pid > 0))
     inventory(root)
     release = latest_release(repo)
     require(release and release["tag_name"] == tag, "The available version changed. Check again.")
     item = install_asset(release)
-    require(item, "No verified Windows release is available.")
+    require(item, "No verified Linux release is available." if LINUX else "No verified Windows release is available.")
     directory = local(root, DATA)
     directory.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".wet-update-", dir=directory))
@@ -346,8 +380,16 @@ def install(root, tag, pid):
         progress(90, "Checking installed files")
         with exclusive(root):
             changes = plan(root, new)
+            if LINUX:
+                # Linux can replace loaded files. Only the GTK parent needs to restart.
+                commit(root, stage, changes)
         progress(98, "Restarting launcher")
-        handoff(root, stage, pid, changes)
+        if LINUX:
+            shutil.rmtree(stage, ignore_errors=True)
+        else:
+            handoff(root, stage, pid, changes)
+    except RollbackError:
+        raise  # Keep the backups for manual recovery.
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
         raise
@@ -362,7 +404,8 @@ def main():
     parser.add_argument("--wait-pid", type=int, default=0)
     args = parser.parse_args()
     require(os.environ.get("RECOMPLAUNCHER") != "1", "RecompLauncher manages updates for this installation.")
-    require(HERE.name == "payload" and HERE.parent.name == "support", "Use the standalone Windows launcher.")
+    require(HERE.name == "payload" and HERE.parent.name == "support", "Use the standalone WET launcher.")
+    require(not (args.finish and LINUX), "Windows-only update operation.")
     root = HERE.parents[1]
     if args.finish:
         finish(root)

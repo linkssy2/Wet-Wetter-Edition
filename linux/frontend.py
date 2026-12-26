@@ -2,6 +2,7 @@
 import argparse
 import ctypes
 import fcntl
+import json
 import os
 from pathlib import Path
 import struct
@@ -15,14 +16,19 @@ GAME = ROOT / "game"
 ASSETS = ROOT / "assets"
 TITLE = "Wet: Wetter Edition"
 SETUP = [sys.executable, "-I", "-B", "-u", HERE / "setup.py"]
+PAYLOAD = ROOT / "support/payload"
+
+
+def game_environment():
+    return {k: v for k, v in os.environ.items() if k not in ("WET_DIAGNOSTICS", "WET_GITHUB_TOKEN")}
 
 
 def ready():
     return subprocess.run([*SETUP, "ready"], cwd=ROOT, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL).returncode == 0
+                          stderr=subprocess.DEVNULL, env=game_environment()).returncode == 0
 
 
-def launch(setup_if_needed=False):
+def launch(setup_if_needed=False, diagnostics=False):
     if not GAME.is_dir() or GAME.resolve() != GAME:
         raise ValueError("Extract the entire WET-Linux folder before playing.")
     with os.fdopen(os.open(GAME / ".wet.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
@@ -34,7 +40,10 @@ def launch(setup_if_needed=False):
             if setup_if_needed:
                 return None
             raise ValueError("Run WET.sh and choose Install or use ./WET.sh --prepare first.")
-        return subprocess.Popen([GAME / "WET"], cwd=GAME, pass_fds=(lock.fileno(),))
+        env = game_environment()
+        if diagnostics:
+            env["WET_DIAGNOSTICS"] = "1"
+        return subprocess.Popen([GAME / "WET"], cwd=GAME, pass_fds=(lock.fileno(),), env=env)
 
 
 def title_pixels(paths):
@@ -161,7 +170,10 @@ def gui():
     panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, valign=Gtk.Align.END)
     panel.get_style_context().add_class("panel")
     page.add_overlay(panel)
-    title = Gtk.Label(label=TITLE + "   /   0.1", xalign=0)
+    release = json.loads((PAYLOAD / "release.json").read_text("utf-8"))
+    if not isinstance(release, dict) or not isinstance(release.get("version"), str):
+        raise ValueError("Restore release.json from the WET Linux archive.")
+    title = Gtk.Label(label=TITLE + "   /   " + release["version"], xalign=0)
     title.get_style_context().add_class("title")
     panel.pack_start(title, False, False, 0)
     buttons = Gtk.Box(spacing=10)
@@ -171,6 +183,7 @@ def gui():
     panel.pack_start(status, False, False, 0)
     source = None
     generation = 0
+    offer = None
 
     def say(message):
         status.set_text(message)
@@ -205,12 +218,19 @@ def gui():
             threading.Thread(target=load, daemon=True).start()
 
     def finished(ok, message, installed):
+        nonlocal offer
+        offer = message.removeprefix("update|") if ok and message.startswith("update|") else None
+        updates.set_label(f"Install {offer} and restart" if offer else "Check for updates")
+        if offer:
+            message = f"WET {offer} is available. Choose Install to update and restart."
         window.show()
         buttons.set_sensitive(True)
-        main.set_label("Play" if installed else "Install")
+        pending = (ROOT / "support/.prepare-required").exists() and not installed
+        main.set_label("Play" if installed else "Prepare" if pending else "Install")
         repair.set_label("Verify files" if installed else "Verify source")
-        main.grab_focus()
-        say(message)
+        (updates if updates.get_visible() else main).grab_focus()
+        say("Choose Prepare to finish the update from your installed game files."
+            if ok and pending and not updates.get_visible() else message)
         if not ok:
             dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.ERROR,
                                        buttons=Gtk.ButtonsType.CLOSE, text=TITLE)
@@ -218,9 +238,19 @@ def gui():
             dialog.run()
             dialog.destroy()
 
+    def restart():
+        try:
+            os.execv(sys.executable, [sys.executable, "-I", "-B", "-u", str(HERE / "frontend.py")])
+        except OSError as error:
+            finished(False, f"Update installed. Reopen WET.sh to continue. {error}", False)
+
+    def check_updates():
+        start("update" if offer else "check")
+
     def start(action):
         buttons.set_sensitive(False)
-        say("Starting WET…" if action == "play" else "Checking game files…")
+        updating = action in ("check", "update")
+        say("Checking GitHub releases…" if updating else "Starting WET…" if action == "play" else "Checking game files…")
 
         def worker():
             try:
@@ -232,20 +262,32 @@ def gui():
                         raise ValueError(f"WET exited with code {code}. Check game/logs/wet.log.")
                     message = "Ready to play."
                 else:
-                    command = [*SETUP, action]
-                    if source and action != "verify-files":
+                    if updating:
+                        args = [PAYLOAD / "install_update.py", "--install", offer] if offer else [PAYLOAD / "check_updates.py"]
+                        command = [sys.executable, "-I", "-B", "-u", *args]
+                    else:
+                        command = [*SETUP, action]
+                    if source and action != "verify-files" and not updating:
                         command.extend(["--game", source])
                     last = ""
                     with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          env=None if updating else game_environment(),
                                           encoding="utf-8", errors="replace") as child:
                         for line in child.stdout:
                             if line.strip():
                                 last = line.strip()
                                 print(last, flush=True)
-                                GLib.idle_add(say, last)
+                                if last.startswith("PROGRESS "):
+                                    _, percent, label = last.split(" ", 2)
+                                    GLib.idle_add(say, f"{label}  {percent}%")
+                                elif not last.startswith("update|"):
+                                    GLib.idle_add(say, last)
                         if child.wait():
                             raise ValueError(last or f"Setup exited with code {child.returncode}.")
-                    message = "Ready to play." if action == "prepare" else "Verification complete."
+                    if action == "update" and last == "restart":
+                        GLib.idle_add(restart)
+                        return
+                    message = last if updating else "Ready to play." if action == "prepare" else "Verification complete."
                 GLib.idle_add(finished, True, message, ready())
             except (OSError, ValueError) as error:
                 GLib.idle_add(finished, False, str(error), ready())
@@ -278,29 +320,75 @@ def gui():
         buttons.pack_start(item, True, True, 0)
         return item
 
+    def change_language(step):
+        try:
+            name = game_language(GAME, step)
+        except (OSError, ValueError) as error:
+            if not step:
+                language.set_label("Game language unavailable")
+            say(str(error))
+            return
+        language.set_label(f"Game language    {name}")
+        language.grab_focus()
+        say("Auto follows your system language and falls back to English." if name == "Auto" else
+            f"WET will use {name} the next time you play.")
+
+    def show_settings(opened):
+        for item in buttons.get_children():
+            item.set_visible((item not in home) == opened)
+        if opened:
+            language.grab_focus()
+            change_language(0)
+        else:
+            settings.grab_focus()
+            say("Ready to play." if main.get_label() == "Play" else "Choose Install to prepare WET.")
+
     def navigate(key):
         if not buttons.is_sensitive():
             return
         selected = window.get_focus()
-        items = buttons.get_children()
+        items = [item for item in buttons.get_children() if item.get_visible() and item.is_sensitive()]
         if key == "back":
-            window.close()
+            if language.get_visible():
+                show_settings(False)
+            else:
+                window.close()
         elif key == "ok":
-            (selected or main).activate()
+            (selected if selected in items else items[0]).activate()
         else:
             index = items.index(selected) if selected in items else 0
             items[(index + key) % len(items)].grab_focus()
 
+    def key_press(_, event):
+        if event.keyval == Gdk.KEY_Escape:
+            navigate("back")
+        elif (buttons.is_sensitive() and window.get_focus() == language and
+              event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right)):
+            change_language(-1 if event.keyval == Gdk.KEY_Left else 1)
+        else:
+            return False
+        return True
+
+    sys.path.insert(0, str(HERE))
+    from language import game_language
     main = button("Install", lambda: start("play" if main.get_label() == "Play" else "prepare"))
     button("Game files", choose)
     repair = button("Verify source", lambda: start("verify-files" if repair.get_label() == "Verify files"
                                                   else "verify-source"))
+    settings = button("Settings", lambda: show_settings(True))
     button("Exit", window.close)
+    home = buttons.get_children()
+    button("‹", lambda: change_language(-1)).get_accessible().set_name("Previous game language")
+    language = button("Game language", lambda: change_language(1))
+    button("›", lambda: change_language(1)).get_accessible().set_name("Next game language")
+    updates = button("Check for updates", check_updates)
+    button("Back", lambda: show_settings(False))
     window.connect("delete-event", lambda *_: not buttons.is_sensitive())
     window.connect("destroy", Gtk.main_quit)
-    window.connect("key-press-event", lambda _, event: window.close() if event.keyval == Gdk.KEY_Escape else False)
+    window.connect("key-press-event", key_press)
     controller(window, buttons, navigate, GLib)
     window.show_all()
+    show_settings(False)
     installed = ready()
     finished(True, "Ready to play." if installed else "Place your WET ISO in assets or choose Game files.", installed)
     refresh_art()
@@ -311,11 +399,14 @@ def gui():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--play", action="store_true", help="launch the prepared game")
+    parser.add_argument("--diagnostics", action="store_true", help="enable diagnostics for one --play session")
     parser.add_argument("--setup-if-needed", action="store_true", help="show setup on first run")
     args = parser.parse_args()
+    if args.diagnostics and not args.play:
+        parser.error("Use --diagnostics with --play.")
     try:
         if args.play:
-            child = launch(args.setup_if_needed)
+            child = launch(args.setup_if_needed, args.diagnostics)
             if child:
                 return child.wait()
         return gui()

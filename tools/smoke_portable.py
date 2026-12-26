@@ -197,8 +197,12 @@ def exercise(case, archive):
                        WET_REXLIVELESS="1", REXLIVELESS_SERVER="http://127.0.0.1:1396", XEX_CAPTURE_DIR=capture)
             result = report[label] = dict(entry=str(root / app), args=args, entry_cwd=str(cwd),
                                            path=env["PATH"], expected_game_cwd=str(game))
+            wet = game / "logs/wet.log"
             if not gui:
                 guard(game)
+                # Deliberately inherit a stale flag. Both shortcuts must clear it.
+                env["WET_DIAGNOSTICS"] = "1"
+                previous = digest(wet), wet.stat().st_mtime_ns
             print(f"Testing {label} in {cwd}", flush=True)
             run(cwd, game, gui, result, args=args, environment=env, capture_ms=(4000, 9500),
                 setup=(lambda *handles: install(root, report, *handles)) if gui else None)
@@ -206,12 +210,13 @@ def exercise(case, archive):
             guard(game)
             require(prepared(game) == report["prepared"], "Guest, stamp or receipt changed during play")
             result["cache_bytes"] = {n: (game / "cache" / n).stat().st_size for n in report["prepared"]["cache"]}
-            frames = sorted((game / capture).glob("frame_*/present.bmp"), key=lambda f: int(f.parent.name[6:]))
-            require(len(frames) == 2 and all(f.stat().st_size > 54 for f in frames), f"Missing {label} captures")
-            result["frame"] = str(frames[0])
-            result["frames"] = list(map(str, frames))
+            require(not (game / capture).exists() and not (game / "captures").exists(), "Shipping F3 capture enabled")
             require("d3d12core.dll" in result["loaded_modules"], "No D3D12 module")
-            wet = game / "logs/wet.log"
+            if not gui:
+                require(previous == (digest(wet), wet.stat().st_mtime_ns), f"{label} changed the diagnostics log")
+                result["quiet"] = True
+                print(label + " passed without logging or captures", flush=True)
+                continue
             log = read(wet)
             if wet.is_file():
                 shutil.copyfile(wet, case / f"{label}.log")
@@ -236,8 +241,6 @@ def exercise(case, archive):
                 # Reset only the disposable copy after the launcher closes. Both shortcuts
                 # should use the original playlist independently of the GUI session.
                 prefs.write_bytes(prefs.read_bytes().replace(b"skip_intro=1", b"skip_intro=0"))
-            else:
-                require(movies[:2] == logos, f"Unexpected default intro: {movies}")
             print(label + " passed", flush=True)
         report["status"] = "passed"
     except Exception as exc:

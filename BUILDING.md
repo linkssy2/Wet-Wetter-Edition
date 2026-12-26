@@ -23,13 +23,14 @@ Run `build.cmd --shipping` after disc preparation to generate the host inputs un
 bash tools/build_linux.sh -Ddeps="$DEPS" -Dnative="$NATIVE" -DWET_HOST_SOURCE="$HOST"
 ```
 
-The host is staged in `out/build/linux-native`. Building portable distributions is a separate maintainer step. The packaging scripts also expect local compiler kits, dependency trees and license files at the paths in [package_windows.py](tools/package_windows.py) and [package_linux.py](tools/package_linux.py).
+The host is staged in `out/build/linux-native`. For a portable Windows build, compile the two shipping launchers using `.\tools\build_launcher.ps1 -Shipping` after building the shipping host. They are written to `out/build/shipping/launcher`.  Building portable distributions is a separate maintainer step. The packaging scripts also expect local compiler kits, dependency trees and license files at the paths in [package_windows.py](tools/package_windows.py) and [package_linux.py](tools/package_linux.py).
 
 ## Offline checks
 
 These Python 3.12 tests use synthetic inputs. They do not require disc data or contact a release feed.
 
 ```sh
+python -I -B tools/extract_xdvdfs.py --self-test
 python -I -B tools/test_prepare.py
 python -I -B tools/test_package_windows.py
 python -I -B tools/release/test_updates.py

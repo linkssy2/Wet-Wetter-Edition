@@ -55,7 +55,7 @@ def current(record, identity):
 def run_host(action):
     cancelled()
     result = subprocess.run([HOST, action], cwd=GAME, stdin=subprocess.DEVNULL,
-                            env=dict(os.environ, WET_DIAGNOSTICS="1"))
+                            env={k: v for k, v in os.environ.items() if k not in ("WET_DIAGNOSTICS", "WET_GITHUB_TOKEN")})
     cancelled()
     check(result.returncode == 0, f"WET {action} failed ({result.returncode}). See game/logs.")
 

@@ -44,6 +44,10 @@ foreach(prop IN ITEMS INCLUDE_DIRECTORIES COMPILE_OPTIONS COMPILE_DEFINITIONS LI
     set_property(TARGET WET_replay PROPERTY ${prop} "${value}")
 endforeach()
 target_compile_definitions(WET_replay PRIVATE WET_REPLAY=1)
+# Apply after copying definitions so the separate replay retains F3 and traces.
+if(WET_SHIPPING)
+    target_compile_definitions(WET PRIVATE WET_SHIPPING=1)
+endif()
 set_target_properties(WET_replay PROPERTIES
     OUTPUT_NAME WET ENABLE_EXPORTS ON DEFINE_SYMBOL WET_EXPORTS
     LINK_DEPENDS "$<TARGET_FILE:WET>"

@@ -431,6 +431,7 @@ KERNEL_EXPORT(0x151, vswprintf) {
 
 KERNEL_EXPORT(0x3, DbgPrint) {
 #if !BODYCOUNT_SHIPPING
+    if (!logx::ReportsEnabled()) return 0;
     std::string s = Format(ReadCString(a[0]), GuestArgs(ctx, 1), false);
     while (!s.empty() && (s.back() == '\n' || s.back() == '\r')) s.pop_back();
     LOGR("DbgPrint: %s", s.c_str());

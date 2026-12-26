@@ -38,17 +38,18 @@ def compile_guest(game: Path, xex: Path):
     log = game / "logs/compile.log"
     if log.resolve() != log:
         raise ValueError("Redirected WET compiler log.")
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=game, prefix=".wet-build-") as temp, log.open("wb") as output:
+    with TemporaryDirectory(dir=game, prefix=".wet-build-") as temp:
         work = Path(temp)
 
         def run(label, args):
             _check_cancel()
             result = subprocess.run(args, cwd=work, env={"TMPDIR": temp, "PATH": str(kit)},
                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            output.write(f"{label} exited {result.returncode}\n".encode() + result.stdout)
-            output.flush()
             if result.returncode:
+                log.parent.mkdir(parents=True, exist_ok=True)
+                failure = work / (label + ".log")
+                failure.write_bytes(f"{label} exited {result.returncode}\n".encode() + result.stdout)
+                failure.replace(log)
                 raise RuntimeError(f"{label} failed ({result.returncode}). See {log}.")
             _check_cancel()
 

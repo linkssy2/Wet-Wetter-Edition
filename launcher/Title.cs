@@ -50,7 +50,7 @@ namespace Wet
 
         static BitmapSource[] ReadTitle(string[] paths)
         {
-            string helper = Path.Combine(Runtime.Portable ? Runtime.Payload : Path.Combine(Runtime.Root, "launcher"),
+            string helper = Path.Combine(Runtime.LauncherRoot,
                                          "title_art.py");
             string args = String.Join(" ", paths.Select(path => "\"" + path + (path.EndsWith("\\") ? "\\" : "") + "\""));
             var layers = Runtime.RunPython(helper, args, null, null).Split(' ');

@@ -1,6 +1,7 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
+  "repo": "linkssy2/Wet-Wetter-Edition",
   "name": "Wet: Wetter Edition",
   "inputs": [
     {

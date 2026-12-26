@@ -211,7 +211,7 @@ def shaders():
     cancelled()
     for name in (*SHADERS, PIPELINES):
         local(GAME / "cache" / name)
-    env = dict(os.environ, WET_DIAGNOSTICS="1")
+    env = {k: v for k, v in os.environ.items() if k not in ("WET_DIAGNOSTICS", "WET_GITHUB_TOKEN")}
     with subprocess.Popen([HOST, "--prepare-shaders"], cwd=GAME, env=env,
                           stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW) as proc:
         for line in proc.stdout:

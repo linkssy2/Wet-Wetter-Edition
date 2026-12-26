@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-import extract_xdvdfs as dvd
+import xdvdfs as dvd
 
 MANIFEST = ROOT / "config/disc.sha256"
 DISC = ROOT / "assets/disc"

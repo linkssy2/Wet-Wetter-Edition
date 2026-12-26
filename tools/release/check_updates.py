@@ -1,5 +1,5 @@
 """Read the published GitHub releases for a configured standalone build."""
-from http.client import HTTPConnection, HTTPSConnection, HTTPException
+from http.client import HTTPSConnection, HTTPException
 import json
 import os
 from pathlib import Path
@@ -8,7 +8,10 @@ import sys
 
 RELEASE = Path(__file__).with_name("release.json")
 LIMIT = 1024 * 1024
-PACKAGE = "WET-Windows.zip"
+PLATFORM = "Linux" if (RELEASE.parent / "linux/setup.py").is_file() else "Windows"
+PACKAGE = f"WET-{PLATFORM}.zip"
+PROJECT = "linkssy2/Wet-Wetter-Edition"
+RESTRICTED = "Private or unavailable release feed. Check GitHub access for Wet: Wetter Edition."
 OFFLINE = "This private build has no release feed configured."
 
 
@@ -39,37 +42,31 @@ def parse_release(text):
     return repo, current, installed
 
 
-def private_test(repo):
-    # Only a feedless build in the designated disposable directory may use the
-    # loopback mirror. The allowed ZIP digest is pinned outside the HTTP reply.
-    root = RELEASE.parents[2]
-    port = os.environ.get("WET_QA_PORT", "")
-    if repo is not None or not port or os.environ.get("WET_QA_INSTALL") != str(root):
-        return None
-    marker = root.parent / ".wet-qa.json"
-    if not marker.is_file() or marker.resolve() != marker or root.resolve() != root:
-        return None
-    job = json.loads(marker.read_text(encoding="utf-8"))
-    if (not isinstance(job, dict) or not port.isdecimal() or not 1024 <= int(port) <= 65535
-            or job.get("port") != int(port) or not re.fullmatch("[a-f0-9]{64}", str(job.get("sha256")))):
-        raise ValueError("Invalid local test settings.")
-    return job
+def api_headers(repo):
+    # Use only an explicitly supplied WET credential and only on api.github.com.
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": PACKAGE[:-4]}
+    token = os.environ.get("WET_GITHUB_TOKEN") if repo == PROJECT else None
+    if token:
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", token):
+            raise ValueError("Invalid WET GitHub token format.")
+        headers["Authorization"] = "Bearer " + token
+    return headers
+
+
+class FeedAccessError(HTTPException):
+    pass
 
 
 def latest_release(repo):
-    test = private_test(repo)
-    if not repo and not test:
+    if not repo:
         raise ValueError(OFFLINE)
-    path = f"/repos/{repo or 'fixture/WET'}/releases?per_page=100"
-    if test:
-        client = HTTPConnection("127.0.0.1", test["port"], timeout=8)
-        path = "/api.github.com" + path
-    else:
-        client = HTTPSConnection("api.github.com", timeout=8)
+    path = f"/repos/{repo}/releases?per_page=100"
+    client = HTTPSConnection("api.github.com", timeout=8)
     try:
-        client.request("GET", path,
-                       headers={"Accept": "application/vnd.github+json", "User-Agent": "WET-Windows"})
+        client.request("GET", path, headers=api_headers(repo))
         response = client.getresponse()
+        if response.status in (401, 404):
+            raise FeedAccessError(RESTRICTED)
         if response.status != 200:
             raise HTTPException
         data = response.read(LIMIT + 1)
@@ -117,16 +114,19 @@ def check():
     if not info:
         return OFFLINE
     repo, current, installed = info
-    if not repo and not private_test(repo):
+    if not repo:
         return OFFLINE
-    release = latest_release(repo)
+    try:
+        release = latest_release(repo)
+    except FeedAccessError:
+        return RESTRICTED
     if release is None:
         return "No numbered GitHub release has been published yet."
     tag = release["tag_name"]
     if version(tag) > installed:
         if RELEASE.parent.name == "payload" and install_asset(release):
             return "update|" + tag
-        return f"Version {tag.removeprefix('v')} has no verified Windows ZIP. Check again later."
+        return f"Version {tag.removeprefix('v')} has no verified {PLATFORM} ZIP. Check again later."
     return f"Version {current.removeprefix('v')} is up to date."
 
 

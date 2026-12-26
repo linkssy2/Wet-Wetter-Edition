@@ -34,9 +34,8 @@ class Metadata(unittest.TestCase):
         self.assertEqual(manager.read_bytes(), self.manager.read_bytes())
         self.assertEqual(release.read_bytes(), self.release.read_bytes())
         with patch.object(check, "RELEASE", release), patch.dict(os.environ, clear=True), \
-                patch.object(check, "HTTPConnection") as local, patch.object(check, "HTTPSConnection") as public:
+                patch.object(check, "HTTPSConnection") as public:
             self.assertEqual(check.check(), check.OFFLINE)
-            local.assert_not_called()
             public.assert_not_called()
 
     def test_matching_connected_package(self):

@@ -1,0 +1,32 @@
+# Controls
+
+Switch between mouse and controller during play. The prompts follow the last device used. Open **Options → Keyboard & Mouse** to change sensitivity, invert the vertical axis or rebind gameplay actions. Select **Apply** when finished.
+
+## Default keyboard and mouse
+
+| Action | Input |
+| --- | --- |
+| Move | W, A, S, D |
+| Aim | Mouse |
+| Fire | Left mouse button |
+| Wall run or Rubi Vision | Right mouse button |
+| Jump | Space |
+| Slide | C |
+| Sword | R |
+| Interact or pick up a drink | F |
+| Pause | Escape |
+| Moves list | Tab |
+| Frame rate and frame-time graph | F2 |
+| Guide | F10 |
+
+During acrobatic slow motion, aim at a second target while Rubi tracks the first. Use the moves list to check unlocked moves.
+
+## Menus and controllers
+
+Point and click to select. Use the wheel or arrow keys to move between choices. Enter accepts. Escape or right click goes back. With a controller, use the D-pad or left stick to move, A to choose and B to go back. Center the stick between adjustments. Use **Gameplay** to change the controller layout.
+
+Menu navigation stays fixed when you rebind gameplay actions. Cancel a pending binding with Escape or B. Choose **Apply** to keep changes or **Discard** to restore the previous settings.
+
+To exit, choose **Quit to Desktop** on the main menu and confirm. You can also press F twice or Y twice. Escape, right click or B cancels.
+
+[Back to Wet: Wetter Edition](README.md) · [Installation and recovery](docs/INSTALL.md)

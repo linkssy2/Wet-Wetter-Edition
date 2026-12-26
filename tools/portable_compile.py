@@ -61,8 +61,7 @@ def compile_guest(root: Path, xex: Path, dest: Path) -> None:
             raise FileNotFoundError(f"Restore game/compiler/{name} from the WET package.")
 
     dest.parent.mkdir(parents=True, exist_ok=True)
-    log.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix=".wet-build-", dir=dest.parent) as folder, log.open("wb") as output:
+    with TemporaryDirectory(prefix=".wet-build-", dir=dest.parent) as folder:
         work = Path(folder)
         # No Visual Studio installation, system compiler headers or global linker options.
         env = {key: os.environ[key] for key in ("SystemRoot", "WINDIR", "NUMBER_OF_PROCESSORS")
@@ -74,9 +73,10 @@ def compile_guest(root: Path, xex: Path, dest: Path) -> None:
             result = subprocess.run(args, cwd=work, env=env, stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     creationflags=subprocess.CREATE_NO_WINDOW)
-            output.write(f"{label} exited {result.returncode}\n".encode() + result.stdout)
-            output.flush()
             if result.returncode:
+                log.parent.mkdir(parents=True, exist_ok=True)
+                with log.open("ab") as output:
+                    output.write(f"{label} exited {result.returncode}\n".encode() + result.stdout)
                 raise RuntimeError(f"{label} failed ({result.returncode}). See {log}.")
             _check_cancel()
 

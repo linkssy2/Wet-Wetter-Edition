@@ -149,6 +149,7 @@ void Frame() {
     const bool active = InGame() && ShowFps() && !wet::live::IsOpen();
     std::lock_guard lock(timingLock);
     timing.Sample(now, active);
+    if (!logx::ReportsEnabled()) return;
 
     // Keep the raw gap even when the graph clips or resets. LOGR flushes,
     // so leave that work to the window thread, at most once per second.

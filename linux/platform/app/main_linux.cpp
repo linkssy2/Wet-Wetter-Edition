@@ -189,6 +189,7 @@ int main(int argc,char** argv) {
     app::Load();
     app::Get().renderer=app::Renderer::Vulkan;
     if(app::kGame.init)app::kGame.init();
+    if(logx::ReportsEnabled())app::LogSystem();
     app::GameFiles game;if(!app::FindGame(game)||!app::PrepareGameCode(game))return 1;
     const auto title=app::Utf8(app::kGame.title);
     app::window=SDL_CreateWindow(title.c_str(),1280,720,SDL_WINDOW_VULKAN|SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);

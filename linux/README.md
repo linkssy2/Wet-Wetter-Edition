@@ -10,7 +10,17 @@ This private build uses Vulkan on x86-64 Linux. Use a writable location on a fil
 4. Choose **Install**. Leave setup open while it verifies the files, builds the game module and prepares Vulkan shaders. This can take several minutes.
 5. Choose **Play**. For future launches, **Play WET.sh** opens the installed game directly.
 
-The launcher reads its background from your local menu files. Keep your source backed up. Standalone 0.1 has no public update feed.
+The launcher reads its background from your local menu files. Keep your source backed up.
+
+## Updates
+
+Close the game and open **WET.sh → Settings → Check for updates**. The standalone launcher checks stable GitHub releases for a newer `WET-Linux.zip`. Drafts and prereleases are skipped. While the repository is private, checking requires GitHub access. Authorized testers can set `WET_GITHUB_TOKEN` in the launcher's environment using a read-only token scoped to this repository. Keep credentials out of the game folder. RecompLauncher manages its own updates.
+
+Choose **Install** on the offered version to download the archive, verify its SHA-256 and file inventory, and restart the launcher. If **Prepare** appears, select it to rebuild from your installed disc files. Updates preserve your settings, saves and local caches. If an installed program file was modified, back up your edits and restore the original file before retrying.
+
+## Game language
+
+Open **Settings → Game language**. Click the arrows or focus the language and press Left or Right to choose Auto, English, Français, Deutsch, Español or Italiano. The choice applies on the next launch, including direct play. **Auto** follows the system’s `LANG` setting and falls back to English for unsupported locales. The disc includes localized text and voices. Some movie narration and the added PC options remain in English.
 
 ## Terminal
 
@@ -23,6 +33,8 @@ From the extracted folder, these commands also work without the graphical launch
 ```
 
 You can pass an extracted disc folder instead of the ISO. Omit `--game` to look in `assets`. If a ZIP utility dropped execution permissions, restore them with `chmod +x WET.sh "Play WET.sh" support/payload/linux/recomplauncher.sh game/WET game/compiler/{clang++,ld.lld,wet_extract,xex_recomp}` in Bash.
+
+For a single session with diagnostic logging, run `./WET.sh --play --diagnostics`. Normal launches leave diagnostics off.
 
 ## Local data
 

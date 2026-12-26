@@ -49,7 +49,7 @@ class ReleaseTests(unittest.TestCase):
         update.extract(io.BytesIO(package("1.1.0", {"support/payload/old.py": b"old"})), self.base)
         self.identity = self.base / update.IDENTITY
         self.enterContext(patch.object(check, "RELEASE", self.identity))
-        self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER="0", WET_QA_PORT="", WET_QA_INSTALL="",
+        self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER="0", WET_GITHUB_TOKEN="",
                                      WET_CANCEL_FILE=""))
 
     def test_offline_and_managed(self):
@@ -63,32 +63,43 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn("RecompLauncher", check.check())
             network.assert_not_called()
 
-    def test_versioned_private_build_needs_scoped_test_feed(self):
-        self.identity.write_text('{"repo":null,"version":"0.1.0"}')
-        with patch.object(check, "HTTPConnection") as local, patch.object(check, "HTTPSConnection") as public:
+    def test_offline_build_has_no_test_transport(self):
+        self.identity.write_text('{"repo":null,"version":"0.1"}')
+        with patch.object(check, "HTTPSConnection") as network:
             self.assertEqual(check.check(), check.OFFLINE)
-            os.environ.update(WET_QA_INSTALL=str(self.base), WET_QA_PORT="18425")
-            self.assertEqual(check.check(), check.OFFLINE)  # No external marker.
-            marker = self.base.parent / ".wet-qa.json"
-            marker.write_text(json.dumps({"port": 18425, "sha256": "1" * 64}))
-            with patch.dict(os.environ, WET_QA_INSTALL=str(self.stage)):
-                self.assertEqual(check.check(), check.OFFLINE)
-            with patch.dict(os.environ, WET_QA_PORT="18426"), self.assertRaisesRegex(ValueError, "Invalid local test"):
-                check.check()
-            local.assert_not_called()
-            public.assert_not_called()
+            with self.assertRaisesRegex(ValueError, "No release feed"):
+                update.download(None, TAG, {}, self.stage / "test.zip")
+            network.assert_not_called()
 
-    def test_private_digest_pin_rejected_before_download(self):
-        self.identity.write_text('{"repo":null,"version":"0.1.0"}')
-        os.environ.update(WET_QA_INSTALL=str(self.base), WET_QA_PORT="18425")
-        (self.base.parent / ".wet-qa.json").write_text(json.dumps({"port": 18425, "sha256": "0" * 64}))
-        target = self.stage / update.PACKAGE
-        with patch.object(update, "HTTPConnection") as local, patch.object(update, "HTTPSConnection") as public:
-            with self.assertRaisesRegex(ValueError, "Unexpected private archive digest"):
-                update.download(None, TAG, self.release["assets"][0], target)
-            local.assert_not_called()
-            public.assert_not_called()
-        self.assertFalse(target.exists())
+    def test_private_draft_and_access_errors(self):
+        self.identity.write_text(json.dumps({"repo": check.PROJECT, "version": "0.1"}))
+        with patch.object(check, "HTTPSConnection") as conn:
+            reply = conn.return_value.getresponse.return_value
+            for status in (401, 404):
+                reply.status = status
+                self.assertEqual(check.check(), check.RESTRICTED)
+            reply.status = 200
+            reply.read.return_value = json.dumps([dict(self.release, draft=True)]).encode()
+            self.assertIn("No numbered", check.check())
+            os.environ["WET_GITHUB_TOKEN"] = "test-secret"
+            self.assertIn("No numbered", check.check())
+            self.assertEqual(conn.return_value.request.call_args.kwargs["headers"]["Authorization"], "Bearer test-secret")
+            self.assertNotIn("Authorization", check.api_headers("other/WET"))
+
+    def test_private_download_never_forwards_access(self):
+        os.environ["WET_GITHUB_TOKEN"] = "test-secret"
+        blob = self.stage / update.PACKAGE
+        with patch.object(update, "HTTPSConnection") as conn:
+            redirect, stream = unittest.mock.Mock(), io.BytesIO(self.data)
+            redirect.status, stream.status, stream.length = 302, 200, len(self.data)
+            redirect.getheader.return_value = "https://release-assets.githubusercontent.com/path?test=1"
+            conn.return_value.getresponse.side_effect = (redirect, stream)
+            update.download(check.PROJECT, TAG, dict(self.release["assets"][0], id=12), blob)
+            api, cdn = conn.return_value.request.call_args_list
+            self.assertEqual(api.args[1], f"/repos/{check.PROJECT}/releases/assets/12")
+            self.assertEqual(api.kwargs["headers"]["Authorization"], "Bearer test-secret")
+            self.assertNotIn("Authorization", cdn.kwargs["headers"])
+            self.assertEqual(blob.read_bytes(), self.data)
 
     def test_metadata_only_preserves_ready_guest(self):
         self.enterContext(patch.multiple(portable, ROOT=self.base, HOST=self.base / update.HOST,

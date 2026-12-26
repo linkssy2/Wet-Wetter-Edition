@@ -19,7 +19,14 @@ namespace Wet
 #endif
         internal static readonly string Payload = Path.Combine(Root, @"support\payload");
         static readonly string Helper = Path.Combine(Payload, @"tools\portable.py");
+#if SHIPPING
+        internal const bool Portable = true;
+        internal static readonly string ConfigRoot = Payload, LauncherRoot = Payload;
+#else
         internal static readonly bool Portable = File.Exists(Helper) || Directory.Exists(Path.Combine(Root, "game"));
+        internal static readonly string ConfigRoot = Portable ? Payload : Root;
+        internal static readonly string LauncherRoot = Portable ? Payload : Path.Combine(Root, "launcher");
+#endif
 #if TESTING
         internal static readonly string Data = Portable ? Path.Combine(Root, @"support\launcher") :
             Path.GetDirectoryName(typeof(Runtime).Assembly.Location);
@@ -45,10 +52,12 @@ namespace Wet
         internal static readonly string Saves = Path.Combine(Game, @"hdd\hdd\Content");
         internal static readonly string Preferences = Path.Combine(Data, "preferences.ini");
         const string Exe = "WET.exe";
+#if !SHIPPING
         static readonly string[] Binaries = {
             Exe, "WET.dll", "dxcompiler.dll", "dxil.dll", "avcodec-62.dll", "avutil-60.dll", "swresample-6.dll"
         };
 
+#endif
         // The portable helper owns media checks, installation and shader preparation.
         // Use an executable and a single quoted path argument, never a shell.
         internal static void RunHelper(string operation, string source, string cancel, Action<string> output)
@@ -65,11 +74,13 @@ namespace Wet
         internal static string RunPython(string script, string args, string cancel, Action<string> output)
         {
             string python = Path.Combine(Payload, @"python\python.exe");
+#if !SHIPPING
             if (!Portable)
             {
                 python = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                                       @"Programs\Python\Python312\python.exe");
             }
+#endif
             if (!File.Exists(script) || !File.Exists(python))
                 throw new FileNotFoundException("Missing WET support files. Extract the complete portable archive again.");
             string command = "-I -B -u " + (script == Helper ? "" : "-X utf8 ") + "\"" + script + "\" " + args;
@@ -78,6 +89,8 @@ namespace Wet
                 RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };
+            if (script != Path.Combine(Payload, "check_updates.py") && script != Path.Combine(Payload, "install_update.py"))
+                start.EnvironmentVariables.Remove("WET_GITHUB_TOKEN");
             if (cancel == null) start.EnvironmentVariables.Remove("WET_CANCEL_FILE");
             else start.EnvironmentVariables["WET_CANCEL_FILE"] = cancel;
             using (var process = Process.Start(start))
@@ -104,7 +117,9 @@ namespace Wet
 
         internal static string Ready()
         {
+#if !SHIPPING
             if (!Portable) return CheckMedia(Disc) ?? CheckBuild(Game);
+#endif
             try { RunHelper("ready", null, null, null); return CheckMedia(Disc); }
             catch (Exception error) { return error.GetBaseException().Message; }
         }
@@ -134,6 +149,7 @@ namespace Wet
             return matched ? null : "Incomplete disc manifest. Rebuild the launcher.";
         }
 
+#if !SHIPPING
         internal static string CheckBuild(string game)
         {
             // The host uses the closest assets directory above its executable.
@@ -149,6 +165,7 @@ namespace Wet
             return null;
         }
 
+#endif
 #if TESTING
         // The private fixture never starts WET and must not inspect a player's running game.
         internal static bool TestGameRunning { get; set; }
@@ -187,8 +204,11 @@ namespace Wet
             var start = new ProcessStartInfo(Path.Combine(Game, Exe)) {
                 WorkingDirectory = Game, UseShellExecute = false
             };
+            start.EnvironmentVariables.Remove("WET_GITHUB_TOKEN");
+#if !SHIPPING
             start.EnvironmentVariables.Remove("WET_TEST");
             start.EnvironmentVariables.Remove("WET_PAD");
+#endif
             if (SkipIntro()) start.EnvironmentVariables["WET_SKIP_INTRO"] = "1";
             else start.EnvironmentVariables.Remove("WET_SKIP_INTRO");
             if (diagnostics) start.EnvironmentVariables["WET_DIAGNOSTICS"] = "1";
@@ -232,8 +252,10 @@ namespace Wet
 
         internal static string[] Sources(string source)
         {
+#if !SHIPPING
             if (!Portable) return new[] { Root, Assets }.Where(Directory.Exists)
                 .SelectMany(dir => Directory.GetFiles(dir, "*.iso")).ToArray();
+#endif
             if (!String.IsNullOrEmpty(source)) return new[] { source };
             if (!Directory.Exists(Assets)) return new string[0];
             var images = Directory.GetFiles(Assets, "*.iso");

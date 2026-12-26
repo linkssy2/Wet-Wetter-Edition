@@ -5,13 +5,13 @@
 // Diagnostic switches are absent from shipping builds.
 namespace diag {
 
-#if BODYCOUNT_SHIPPING
+#if BODYCOUNT_SHIPPING || WET_SHIPPING
 inline constexpr bool kShipping = true;
 #else
 inline constexpr bool kShipping = false;
 #endif
 
-#if defined(NDEBUG) || BODYCOUNT_SHIPPING
+#if defined(NDEBUG) || BODYCOUNT_SHIPPING || WET_SHIPPING
 inline constexpr bool kDebug = false;
 #else
 inline constexpr bool kDebug = true;

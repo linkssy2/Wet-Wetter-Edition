@@ -1,34 +1,75 @@
 # Wet: Wetter Edition
 
-An unofficial native PC recompilation of **WET** for Windows and Linux, built with [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). Aim with a mouse, switch to a controller during play, and adjust the camera, display and audio from the game's Options menu.
+Play **WET** natively on Windows or Linux with mouse aiming, controller support and a wider view of the action. This unofficial PC recompilation uses [TGP482’s Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp) to translate the game from your own Xbox 360 disc during setup.
 
-[Releases](https://github.com/linkssy2/Wet-Wetter-Edition/releases) · [Windows guide and controls](tools/release/Read%20me.md) · [Linux guide](linux/README.md) · [Building from source](BUILDING.md)
+**[Downloads](https://github.com/linkssy2/Wet-Wetter-Edition/releases)** · **[Installation and updates](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[Building from source](BUILDING.md)** · **[Credits](docs/CREDITS.md)**
 
-> **Bring your own Xbox 360 copy of WET.** Setup verifies the base disc with title ID `425307DB`, media ID `666E3BB8`, revision 3. No title update is required. Game content and the compiled game module stay on your computer.
+[![Rubi in an ultrawide courtyard firefight with a keyboard prompt and the frame-time graph](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/ultrawide.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/ultrawide.jpg)
 
-## Play version 0.1
+*Courtyard fight at 1720 × 720 with FOV Scale at 125% and Reticle Size at 200%. Select any screenshot to open it at full size.*
 
-Choose the portable ZIP for your platform. Extract the entire folder somewhere writable, put the ISO in `assets`, then open the launcher. Choose **Install** and follow the verification prompts. Leave the launcher open while it builds the game and prepares shaders. A later install in the same folder can reuse completed work.
+> [!IMPORTANT]
+> **You need your own WET Xbox 360 base disc.** Supported title ID `425307DB`, media ID `666E3BB8`, revision 3. No title update is required. The game files, translated game module and shader caches are built locally.
 
-| Platform | Download | Install and configure | Play after setup |
+## Start playing
+
+**0.1 is in private testing.** Use the portable archive for your platform. Keep the entire extracted folder together in a writable location.
+
+| Platform | Archive | First run | Direct play |
 | --- | --- | --- | --- |
 | Windows x64 | `WET-Windows.zip` | `WET Launcher.exe` | `Play WET.exe` |
-| Linux x86-64 | `WET-Linux.zip` | `./WET.sh` | `./Play WET.sh` |
+| Linux x86-64 · experimental | `WET-Linux.zip` | `./WET.sh` | `./Play WET.sh` |
 
-Linux requires Vulkan 1.3, an x86-64-v2 CPU and Python 3.10 or later. The graphical launcher also uses GTK 3 and PyGObject. Back up `game/hdd` and `game/settings.toml` before switching installations.
+1. Place one matching ISO in `assets`. You can also select a complete, unmodified extracted disc using **Game files**.
+2. Open the launcher and choose **Install**. Follow the prompts to verify the disc and start installation. Setup compiles the game and prepares shaders. Leave the launcher open until **Play** appears.
+3. Pick **Settings → Game language** before starting. Choose Auto, English, Français, Deutsch, Español or Italiano.
+4. Select **Play**. On a fresh profile choose **Create New Game** at the save prompt. Continue through **Story Mode**, or use **Challenge Mode → Points Count** to try any of the 12 chapters separately.
 
-## In the game
+| Windows · disc detected | Linux · ready to play |
+| --- | --- |
+| [![Windows launcher showing Install, Game Files, Settings and Exit](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/windows-launcher.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/windows-launcher.jpg) | [![Native Linux launcher showing Play, Game files, Verify files and Settings](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/linux-launcher.png)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/linux-launcher.png) |
 
-- **Keyboard & Mouse** lets you adjust aiming and rebind controls. The prompts follow the device you use. Start with WASD to move, left click to fire, R for the sword and F to interact.
-- **Graphics** includes resolution scaling, MSAA, filtering, ultrawide framing, adjustable FOV and reticle size. Turn off Film Grain for a steady HUD. Press F2 for the frame-time graph.
-- **Body Physics** includes separate motion sliders and optional ragdoll interaction. Enable it before a fight to move fallen enemies by walking into them, shooting them or swinging the sword. Scenes and checkpoints can clear bodies.
-- **Audio** offers stereo, 5.1, expanded 7.1 and mono output.
-- **Challenge Mode → Points Count** lets you try any of the 12 chapters without changing story progress.
+The launchers read title artwork from your own verified media. Before setup they can display a built-in fallback. If you interrupt shader preparation, run **Install** again in the same folder to reuse completed work.
 
-## Test status
+## What Wetter Edition adds
 
-This is a private 0.1 build. Standalone update checks are disabled. Windows playtesting covered the opening fights and a checkpoint reload. The native Linux build reached the title screen under WSL with software Vulkan and simulated audio. Physical Linux hardware, Proton and full campaign progression still need testing.
+### Aim, dive and switch devices
+
+Aim with the mouse and fire with left click. Jump with **Space**, slide with **C**, use the sword with **R** and interact with **F**. Move the mouse or use the controller to switch prompts. Change bindings under **Options → Keyboard & Mouse**.
+
+| Dive through a firefight | Freefall |
+| --- | --- |
+| [![A dive and multiplier during the fountain fight with the optional frame graph](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/dive.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/dive.jpg) | [![Rubi fires while falling through burning wreckage](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/freefall.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/freefall.jpg) |
+
+### Tune the picture
+
+Open **Options → Graphics** from the main menu or while paused. Choose **Apply** to keep changes. Unconfirmed display changes revert after 15 seconds.
+
+- **Rendering** controls resolution scale, MSAA and filtering. Windows supports Direct3D 12, Direct3D 11 and Vulkan. Linux uses Vulkan.
+- **View & Effects** lets you choose **Display** for the current aspect ratio, change FOV Scale from 75% to 150% and adjust Reticle Size from 50% to 200%. Health and ammunition move toward the edges on ultrawide displays while aiming stays centered.
+- Turn **Film Grain** off to remove grain, scratches, film flicker and HUD movement during normal gameplay. Press **F2** to toggle the FPS counter and frame-time graph.
+
+| View & Effects | Body Physics |
+| --- | --- |
+| [![Pause menu with reticle size, film grain, aspect ratio and FPS settings](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/view-effects.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/view-effects.jpg) | [![Body Physics settings with controller prompts and both ragdoll options enabled](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/body-physics.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/body-physics.jpg) |
+
+### Physics and sound
+
+- **Interactable Ragdolls** lets you move fallen enemies by walking into them, firing at them or using the sword. Enable it before a fight. **Forever Ragdolls** keeps eligible bodies in the current area. Checkpoint reloads, scripted cleanup and memory limits can still remove them. Both options start off. Two independent motion sliders range from 0% to 200%.
+- **Audio → Output** offers Auto, Stereo, 5.1 Surround, 7.1 Expanded and Mono. Expanded 7.1 distributes the two 5.1 surround channels across the side and rear pairs.
+
+| Speaker layout | Boneyard challenge |
+| --- | --- |
+| [![Speaker options with 5.1 Surround selected](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/surround.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/surround.jpg) | [![An F key prompt at the start of a Boneyard challenge](https://github.com/linkssy2/Wet-Wetter-Edition/raw/screenshots/boneyard.jpg)](https://github.com/linkssy2/Wet-Wetter-Edition/blob/screenshots/boneyard.jpg) |
+
+## Updates and feedback
+
+Close the game and select **Settings → Check for updates**. Standalone launchers check stable releases. A private repository requires access and the current draft will not trigger an update. See [how to update and preserve saves](docs/INSTALL.md#updates).
+
+The Windows build has been tested in early combat. Linux checks used WSL and software Vulkan. Physical Linux graphics and audio, Proton and full story progression still need testing.
+
+[Report a problem](https://github.com/linkssy2/Wet-Wetter-Edition/issues) with the chapter, steps to reproduce, operating system, GPU, renderer, resolution and input device. Use [one-run diagnostics](docs/INSTALL.md#diagnostics) to collect a log if needed. Remove personal details before sharing. Keep disc images, installed game files, saves and credentials private.
 
 ## Credits
 
-Thanks to [TGP482 and Xbox360XEXRecomp](sdk/README.md), the [RexLiveless contributors](third_party/rexliveless/README.md) and [pafuhana1213 for KawaiiPhysics](licenses/KawaiiPhysics.txt). See the [SDK notices](sdk/THIRD_PARTY.txt), [dependency licenses](licenses/) and [local build requirements](third_party/SOURCE_REQUIRED.md). This project is unaffiliated with the original game's developers and publishers.
+**Artificial Mind & Movement** developed WET and **Bethesda Softworks** published it. Thanks to **TGP482** for Xbox360XEXRecomp, the **RexLiveless** contributors for the Guide, **pafuhana1213** for KawaiiPhysics and **elripalda** for RecompLauncher. See [credits and notices](docs/CREDITS.md) for details. This independent fan project is unaffiliated with the original developers and publishers.

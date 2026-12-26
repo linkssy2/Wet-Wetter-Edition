@@ -9,7 +9,7 @@
 #include <map>
 #include <optional>
 
-#include "core/diag.h"
+#include "core/log.h"
 #include "kernel/disc.h"
 #include "kernel/kernel.h"
 #include "kernel/exports.h"
@@ -46,7 +46,7 @@ constexpr uint32_t kDiskFull = 0xC000007F;
 constexpr int kReportedLines = 200;
 
 void Report(const char* fmt, ...) {
-    if (diag::kShipping) return;
+    if (!logx::ReportsEnabled()) return;
     static std::atomic<int> count{0};
     if (count.fetch_add(1, std::memory_order_relaxed) >= kReportedLines) return;
     char line[512];
@@ -698,7 +698,7 @@ uint32_t Transfer(const Args& a, bool write, bool segments) {
         if (done < chunk) break;
     }
     f->pos = pos + n;
-    if (!diag::kShipping && f->host.native().find(std::filesystem::path("00000001").native()) != std::filesystem::path::string_type::npos)
+    if (logx::ReportsEnabled() && f->host.native().find(std::filesystem::path("00000001").native()) != std::filesystem::path::string_type::npos)
         LOGR("saveio: %s %s pos %llu len %u n %u bytes", f->xbox.c_str(), write ? "write" : "read",
              static_cast<unsigned long long>(pos), len, n);
     if (write && n < len) return Finish(*f, kDiskFull, n, c);

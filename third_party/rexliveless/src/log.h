@@ -56,6 +56,7 @@ std::string FormatLog(std::string_view format, const Args&... args) {
 template<class... Args>
 void Log(logx::Level level, std::string_view format, Args&&... args) {
   if (!logx::kVerbose && level != logx::Level::Error && level != logx::Level::Report) return;
+  if (level == logx::Level::Report && !logx::ReportsEnabled()) return;
   const auto text = FormatLog(format, args...);
   logx::Write(level, "%s", text.c_str());
 }

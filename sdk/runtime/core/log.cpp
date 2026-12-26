@@ -17,10 +17,28 @@ namespace logx {
 static std::mutex g_mutex;
 static FILE* g_file = nullptr;
 static std::string g_path;
-#if BODYCOUNT_SHIPPING
+#if BODYCOUNT_SHIPPING || WET_SHIPPING
 static bool g_append = false;
 #endif
 static auto g_start = std::chrono::steady_clock::now();
+
+#if WET_SHIPPING
+static bool g_preparing = false;
+#endif
+
+bool ReportsEnabled() {
+#if WET_SHIPPING
+    static const bool enabled = [] {
+        const char* value = std::getenv("WET_DIAGNOSTICS");
+        return value && value[0] == '1' && !value[1];
+    }();
+    return enabled || g_preparing;
+#elif BODYCOUNT_SHIPPING
+    return false;
+#else
+    return true;
+#endif
+}
 
 constexpr int kKeep = 30;
 
@@ -38,7 +56,11 @@ void Init(const std::string& dir, const std::string& prefix, bool append) {
     fs::create_directories(dir, ec);
     if (!kVerbose) {
         g_path = (fs::path(dir) / (prefix + ".log")).string();
-#if BODYCOUNT_SHIPPING
+#if WET_SHIPPING
+        // Init runs before worker threads start. Setup keeps its own progress log.
+        g_preparing = prefix == "shader-preparation";
+#endif
+#if BODYCOUNT_SHIPPING || WET_SHIPPING
         g_append = append;
 #else
         g_file = std::fopen(g_path.c_str(), append ? "a" : "w");
@@ -59,8 +81,8 @@ void Init(const std::string& dir, const std::string& prefix, bool append) {
 const std::string& Path() { return g_path; }
 
 void Write(Level lv, const char* fmt, ...) {
-#if BODYCOUNT_SHIPPING
-    if (lv != Level::Error) return;
+#if BODYCOUNT_SHIPPING || WET_SHIPPING
+    if (lv != Level::Error && !ReportsEnabled()) return;
 #else
     static const bool diagnostics = std::getenv("WET_DIAGNOSTICS") != nullptr;
     if (!kVerbose && !diagnostics && lv < Level::Error) return;
@@ -74,7 +96,7 @@ void Write(Level lv, const char* fmt, ...) {
     static const char* names[] = {"debug", "info", "warn", "error", "info"};
     auto tid = std::hash<std::thread::id>()(std::this_thread::get_id()) & 0xFFFF;
     std::lock_guard<std::mutex> lock(g_mutex);
-#if BODYCOUNT_SHIPPING
+#if BODYCOUNT_SHIPPING || WET_SHIPPING
     // No empty log for successful sessions. The compiler shares this directory.
     if (!g_file && !g_path.empty()) g_file = std::fopen(g_path.c_str(), g_append ? "a" : "w");
 #endif
