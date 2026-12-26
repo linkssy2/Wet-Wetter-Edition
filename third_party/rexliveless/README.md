@@ -6,8 +6,7 @@ and the general storage client from Condemned 2. It derives from
 and [SolarCookies/RexLiveless](https://github.com/SolarCookies/RexLiveless).
 Retain the notices under assets/fonts, assets/keys, third_party/nlohmann and
 third_party/stb. The maintainer confirmed permission to distribute the
-integration and bundled Guide artwork with Bodycount: More Bodies Edition only.
-Permission for WET is still under review.
+integration and bundled Guide artwork with Wet: Wetter Edition.
 The [source dependency list](../SOURCE_REQUIRED.md) covers the images
 needed to build the Guide locally.
 

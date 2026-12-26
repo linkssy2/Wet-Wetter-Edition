@@ -6,7 +6,7 @@ $framework = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
 $compiler = Join-Path $framework 'csc.exe'
 $common = @('/nologo','/platform:x64','/optimize+','/warnaserror+','/codepage:65001',
     "/win32manifest:$source\app.manifest", "/win32icon:$source\wet.ico",
-    "/resource:$root\config\disc.sha256,Wet.Disc", "$source\Runtime.cs")
+    "$source\Runtime.cs")
 foreach ($assembly in 'System','System.Core','System.Xaml','WPF\PresentationFramework','WPF\PresentationCore','WPF\WindowsBase') {
     $common += "/reference:$framework\$assembly.dll"
 }

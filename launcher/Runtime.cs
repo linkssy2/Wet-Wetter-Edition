@@ -124,12 +124,25 @@ namespace Wet
             catch (Exception error) { return error.GetBaseException().Message; }
         }
 
-        // Full verification runs separately. Always verify the supported guest before starting it.
+        static string Digest(Stream input)
+        {
+            using (var hash = SHA256.Create())
+                return BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
+        }
+
+        // Pin the same manifest as tools/prepare.py. Parse only the handle we verified.
+        const string DiscHash = "6c4f86dae6c584ea2b6102dade061eb0f8f22b447a3518b8ea1b16b8772ff353";
         internal static string CheckMedia(string disc)
         {
+            string path = Path.Combine(ConfigRoot, @"config\disc.sha256");
+            if (!File.Exists(path)) return "Missing disc.sha256. Restore the original WET support files.";
             bool matched = false;
-            using (var rows = new StreamReader(typeof(Runtime).Assembly.GetManifestResourceStream("Wet.Disc")))
+            using (var manifest = File.OpenRead(path))
+            using (var rows = new StreamReader(manifest))
             {
+                if (Digest(manifest) != DiscHash)
+                    return "Invalid disc.sha256. Restore the original WET support files.";
+                manifest.Position = 0;
                 string line;
                 while ((line = rows.ReadLine()) != null)
                 {
@@ -140,13 +153,11 @@ namespace Wet
                     if (file.Length != Int64.Parse(fields[1])) return "Incorrect file size. Verify " + fields[2] + ".";
                     if (fields[2] != "default.xex") continue;
                     using (var stream = file.OpenRead())
-                    using (var hash = SHA256.Create())
-                        matched = String.Equals(BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", ""),
-                                                fields[0], StringComparison.OrdinalIgnoreCase);
+                        matched = Digest(stream) == fields[0];
                     if (!matched) return "Unsupported default.xex. Verify the disc in Game files.";
                 }
             }
-            return matched ? null : "Incomplete disc manifest. Rebuild the launcher.";
+            return matched ? null : "Incomplete disc manifest. Restore the original WET support files.";
         }
 
 #if !SHIPPING

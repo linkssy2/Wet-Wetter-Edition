@@ -183,6 +183,9 @@ def checked(build, kit):
                 check_host(data)
                 check_scene_pipelines(data, (ROOT / "src/common/msaa_recipes.h").read_text("ascii"))
             if name in APPS:
+                disc = ROOT / "config/disc.sha256"
+                require(digest(disc).encode("utf-16-le") in data and disc.read_bytes() not in data,
+                        f"Rebuild {name} with the pinned shared disc manifest")
                 for dev in ("prepare.cmd", "build.cmd", ".cache\\", "Programs\\Python", "WET_TEST", "WET_PAD", "out\\build\\release"):
                     require(dev.encode("utf-16-le") not in data, f"Development code {dev} in {name}")
                 require("portable.py".encode("utf-16-le") in data, f"Rebuild the portable launcher {name}")

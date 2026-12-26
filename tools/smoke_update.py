@@ -223,7 +223,7 @@ class HTTPSConnection(HTTPConnection):
         stub.rmdir()
 
 
-def drive(case, report, original, updated):
+def drive(case, report, original, updated, private_feed):
     root = case / WRAPPER
     launcher = root / APP
     log = root / "support/launcher/updates.log"
@@ -234,7 +234,9 @@ def drive(case, report, original, updated):
         ("WET_", "RECOMPLAUNCHER", "REXLIVELESS_", "XEX_", "PYTHON", "PATH", "VIRTUAL_ENV"))}
     env.update(PATH=str(Path(os.environ["SystemRoot"]) / "System32"), WET_REXLIVELESS="0", SDL_AUDIO_DRIVER="dummy")
     payload = root / "support/payload"
-    for mode, expected in (("standalone", "Private or unavailable release feed. Check GitHub access for Wet: Wetter Edition."),
+    live = ("Private or unavailable release feed. Check GitHub access for Wet: Wetter Edition." if private_feed
+            else f"Version {report['version']} is up to date.")
+    for mode, expected in (("standalone", live),
                            ("managed", "RecompLauncher manages updates for this installation.")):
         checked = subprocess.run([payload / "python/python.exe", "-I", "-B", "-X", "utf8", payload / "check_updates.py"],
                                  cwd=case, capture_output=True, timeout=30, encoding="utf-8",
@@ -382,6 +384,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("name", help="new private test name")
     parser.add_argument("--archive", type=Path, default=ROOT / "out/dist" / PACKAGE)
+    parser.add_argument("--private-feed", action="store_true", help="expect a restricted feed before publication")
     parser.add_argument("--launchers", type=Path, help="include both freshly rebuilt launcher executables in the private update")
     args = parser.parse_args()
     case, evidence = TESTS / args.name, ROOT / "evidence/updater" / args.name
@@ -392,7 +395,7 @@ def main():
     report = dict(status="failed", case=str(case), transport="live anonymous check, loopback transport for update simulation")
     try:
         original, updated = fixture(args.archive.resolve(), case, report, args.launchers)
-        drive(case, report, original, updated)
+        drive(case, report, original, updated, args.private_feed)
         report["status"] = "passed"
     except Exception as exc:
         report["error"] = str(exc)

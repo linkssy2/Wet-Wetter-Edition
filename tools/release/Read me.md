@@ -1,6 +1,6 @@
 # Wet: Wetter Edition for Windows
 
-This private build runs on 64-bit Windows. It requires your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. Keep the original ISO and any existing saves backed up. No title update is required.
+Wet: Wetter Edition 0.1 runs on 64-bit Windows. It requires your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. Keep the original ISO and any existing saves backed up. No title update is required.
 
 ## First run
 
@@ -21,7 +21,7 @@ The launcher’s **Skip intro logos** setting is off by default. It skips the fi
 
 ## Updates
 
-Choose **Launcher Settings → Check for updates** to look for a newer stable Windows release. The launcher ignores drafts and prereleases. While the repository is private, authorized testers can provide a read-only GitHub token scoped to this repository through the launcher's `WET_GITHUB_TOKEN` environment variable. Keep tokens out of the installation folder and logs. RecompLauncher manages its own installs.
+Choose **Launcher Settings → Check for updates** to look for a newer stable Windows release. The launcher ignores drafts and prereleases. Public updates need no GitHub account or token. RecompLauncher manages its own installs.
 
 Close the game before installing an update. Confirm **Install** to download the offered version, check its files and restart the launcher. If **Prepare** appears, use it to rebuild from the installed disc. The updater keeps saves, settings and local caches. If a package file has been edited, keep a copy of your change and restore the original before retrying. See `support/launcher/updates.log` for details.
 

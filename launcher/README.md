@@ -6,6 +6,8 @@ Open **WET Launcher.exe** at the project root. **Play WET.exe** starts the same 
 
 Use the mouse, arrow keys or a controller. Press Enter or A to choose and Escape or B to return. Settings include minimize on play, reduced motion, a one-launch diagnostic log and shortcuts to the game, log and save folders. The launcher keeps its own preferences and setup log in `out/launcher`.
 
+The two Windows entry points check the SHA-256 of the same disc inventory before reading it. Development builds use `config/disc.sha256`. Portable builds use `support/payload/config/disc.sha256`. If the file is missing or damaged, restore it from the matching ZIP.
+
 ## Game files
 
 1. Place the base game ISO in the project root or `assets`. **Install** on a fresh copy or **Check source ISO** starts read-only verification. Only one matching image should be present.

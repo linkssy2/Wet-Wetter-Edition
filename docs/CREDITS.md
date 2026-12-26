@@ -14,4 +14,6 @@
 
 The project draws its own launcher icon and fallback screen. The installed launcher reads title artwork from the player's verified game files. The [screenshots](https://github.com/linkssy2/Wet-Wetter-Edition/tree/screenshots) are actual captures of the PC recompilation and its launchers. They are kept separately from the release packages.
 
-Original game content remains the property of its respective owners. Keep the disc, translated game module and generated files local. The source snapshot lists [required third-party inputs](../third_party/SOURCE_REQUIRED.md) separately. Permission to redistribute the WET Guide integration and its artwork publicly is still under review.
+The Guide integration and bundled Guide artwork are included with permission for Wet: Wetter Edition. The source snapshot lists [required third-party inputs](../third_party/SOURCE_REQUIRED.md) separately.
+
+Original game content remains the property of its respective owners. Keep the disc, translated game module and generated files local.

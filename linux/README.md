@@ -1,6 +1,6 @@
 # Wet: Wetter Edition for Linux · 0.1
 
-This private build uses Vulkan on x86-64 Linux. Use a writable location on a filesystem that allows executables. You need an x86-64-v2 CPU, a Vulkan 1.3 driver and Python 3.10 or later. The graphical launcher also needs GTK 3 and PyGObject. On Ubuntu these are available as `gir1.2-gtk-3.0` and `python3-gi`. The compiler and its libraries are included.
+The experimental Linux build uses Vulkan on x86-64 Linux. Use a writable location on a filesystem that allows executables. You need an x86-64-v2 CPU, a Vulkan 1.3 driver and Python 3.10 or later. The graphical launcher also needs GTK 3 and PyGObject. On Ubuntu these are available as `gir1.2-gtk-3.0` and `python3-gi`. The compiler and its libraries are included.
 
 ## First run
 
@@ -14,7 +14,7 @@ The launcher reads its background from your local menu files. Keep your source b
 
 ## Updates
 
-Close the game and open **WET.sh → Settings → Check for updates**. The standalone launcher checks stable GitHub releases for a newer `WET-Linux.zip`. Drafts and prereleases are skipped. While the repository is private, checking requires GitHub access. Authorized testers can set `WET_GITHUB_TOKEN` in the launcher's environment using a read-only token scoped to this repository. Keep credentials out of the game folder. RecompLauncher manages its own updates.
+Close the game and open **WET.sh → Settings → Check for updates**. The standalone launcher checks stable GitHub releases for a newer `WET-Linux.zip`. Drafts and prereleases are skipped. Public updates need no GitHub account or token. RecompLauncher manages its own updates.
 
 Choose **Install** on the offered version to download the archive, verify its SHA-256 and file inventory, and restart the launcher. If **Prepare** appears, select it to rebuild from your installed disc files. Updates preserve your settings, saves and local caches. If an installed program file was modified, back up your edits and restore the original file before retrying.
 

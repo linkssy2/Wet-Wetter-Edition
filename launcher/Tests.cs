@@ -100,6 +100,9 @@ namespace Wet
             string payload = Path.Combine(root, @"support\payload");
             Directory.CreateDirectory(Path.Combine(payload, "python"));
             Directory.CreateDirectory(Path.Combine(payload, "tools"));
+            Directory.CreateDirectory(Path.Combine(payload, "config"));
+            File.Copy(Path.Combine(Path.GetDirectoryName(typeof(Tests).Assembly.Location), @"..\..\config\disc.sha256"),
+                      Path.Combine(payload, @"config\disc.sha256"));
             Directory.CreateDirectory(Path.Combine(root, "assets"));
             File.Copy(typeof(Tests).Assembly.Location, Path.Combine(payload, @"python\python.exe"));
             File.WriteAllText(Path.Combine(payload, @"tools\portable.py"), "");
@@ -236,7 +239,17 @@ namespace Wet
             Wait(ui.Prepare("scan"));
             Wait(ui.Prepare("install"));
             Assert(File.Exists(Path.Combine(root, "ready.test")), "second click prepares");
-            Assert(Runtime.Ready().StartsWith("Missing "), "missing disc rejected even with a positive helper receipt");
+            string manifest = Path.Combine(Runtime.ConfigRoot, @"config\disc.sha256");
+            byte[] original = File.ReadAllBytes(manifest);
+            File.Delete(manifest);
+            Assert(Runtime.Ready().StartsWith("Missing disc.sha256"), "missing shared manifest");
+            byte[] changed = (byte[])original.Clone();
+            changed[0] ^= 1;
+            File.WriteAllBytes(manifest, changed);
+            Assert(Runtime.Ready().StartsWith("Invalid disc.sha256"), "same-size manifest change");
+            File.WriteAllBytes(manifest, original);
+            Assert(Runtime.Ready().StartsWith("Missing default.xex"),
+                   "restored manifest still rejects missing disc after a positive helper receipt");
             Wait(ui.Prepare("verify"));
             Assert(ui.Get<TextBlock>("Status").Text == "Installed files verified.", "portable verification");
             var verify = ui.Prepare("verify");
