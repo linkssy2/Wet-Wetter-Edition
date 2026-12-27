@@ -3,7 +3,6 @@ import argparse
 import gzip
 import hashlib
 import io
-import json
 from pathlib import Path
 import re
 import shutil
@@ -13,7 +12,7 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from package_windows import NAME, ROOT, TOOLS, PAYLOAD, SUMS, XEX_SHA1, notices, release_metadata, require, sums
+from package_windows import NAME, ROOT, TOOLS, PAYLOAD, SUMS, XEX_SHA1, check_manager, notices, release_metadata, require, sums
 sys.path.insert(0, str(ROOT / "linux"))
 import update_layout
 
@@ -82,10 +81,8 @@ def inputs(build, temp):
     manager, info = release_metadata(ROOT / "recomplauncher.json", release)
     require(info[0] in (None, "linkssy2/Wet-Wetter-Edition") and manager["name"] == "Wet: Wetter Edition",
             "Unexpected Linux release identity")
-    for action in ("prepare", "start"):
-        manager[action]["program"] = [LAUNCHER + "/recomplauncher.sh"]
-    manager["prepare"]["label"] = "Verify your WET disc, build the game and prepare Vulkan shaders"
-    yield "recomplauncher.json", (json.dumps(manager, indent=2) + "\n").encode()
+    check_manager(manager)
+    yield "recomplauncher.json", ROOT / "recomplauncher.json"
     yield "WET.sh", ROOT / "linux/WET.sh"
     yield "Play WET.sh", ROOT / "linux/Play WET.sh"
     yield "support/Read me.md", ROOT / "linux/README.md"

@@ -56,6 +56,17 @@ def release_metadata(manager, standalone):
     return manifest, info
 
 
+def check_manager(manifest):
+    # The catalog can read either archive first. Both must describe both entry points.
+    programs = [APPS[1], PAYLOAD + "/linux/recomplauncher.sh"]
+    for action, args in (("prepare", ["prepare", "--game={input:game}"]), ("start", ["launch"])):
+        require(manifest[action]["program"] == programs and manifest[action]["args"] == args,
+                f"Unexpected RecompLauncher {action} command")
+    require(manifest["prepare"]["done"] == ["{install}/game/.wet-ready.json"] and
+            manifest["prepare"]["keeps_copy"] is True, "Wrong setup marker or retained copy policy")
+    require(manifest["start"]["opens"] == "game", "RecompLauncher must start WET directly")
+
+
 def check_host(data):
     require("--prepare-shaders".encode("utf-16-le") in data, "Expected the normal host with shader preparation")
     require(XEX_SHA1.encode("ascii") + b"\0" in data, "Wrong WET disc identity in shipping host")
@@ -123,10 +134,7 @@ def inputs(build, kit):
     check_translation(build / "generated/game")
     manifest, info = release_metadata(ROOT / "recomplauncher.json", ROOT / "tools/release/release.json")
     print(f"Windows {info[1]}, feed {info[0] or 'unconfigured'}")
-    for action, args in (("prepare", ["prepare", "--game={input:game}"]), ("start", ["launch"])):
-        require(manifest[action]["program"] == [APPS[1]] and manifest[action]["args"] == args,
-                f"Unexpected RecompLauncher {action} command")
-    require(manifest["prepare"]["done"] == ["{install}/game/.wet-ready.json"], "Wrong setup marker")
+    check_manager(manifest)
     for name in APPS:
         yield name, build / "launcher" / name
     yield "recomplauncher.json", ROOT / "recomplauncher.json"

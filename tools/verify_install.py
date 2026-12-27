@@ -22,7 +22,7 @@ def main():
     report = json.loads((case / "run.json").read_bytes())
     root = case / WRAPPER
     game = root / "game"
-    layout(root)
+    layout(root, managed=(root / "recompdata").is_dir())
     require(report["status"] == "passed" and report["launcher"]["expected_game_cwd"] == str(game)
             and report["stage"]["manifest"] == digest(root / "support/SHA256SUMS"), "Expected a passed test archive")
     before = prepared(game)
@@ -75,15 +75,18 @@ def main():
         os.utime(exe, ns=(times.st_atime_ns, times.st_mtime_ns))
     run("restored", [*helper, "ready"])
     manifest = json.loads((root / "recomplauncher.json").read_bytes())["prepare"]
-    require(manifest["program"] == ["Play WET.exe"], "Unexpected manager program")
+    require(manifest["program"][0] == "Play WET.exe" and manifest["keeps_copy"], "Unexpected manager program")
     data = root / "assets"
     if (data / "installed").exists():
         data /= "installed"
     fields = [arg.replace("{input:game}", str(data / "disc")) for arg in manifest["args"]]
-    run("managed", [root / manifest["program"][0], *fields], marker=b"Reusing verified WET game code")
+    (root / "recompdata").mkdir(exist_ok=True)
+    env.update(RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(root / "recompdata"))
+    run("managed", [root / manifest["program"][0], *fields], marker=b"progress 1 Already built")
+    run("kept-copy", [root / manifest["program"][0], "prepare"], marker=b"progress 1 Already built")
     run("verified", [*helper, "verify-files"])
     require(protected() == saved, "Warm setup changed the guest, loader stamp, saves or settings")
-    layout(root)
+    layout(root, managed=True)
     after = prepared(game)
     require(after["guest"] == before["guest"] and after["mtime"] == before["mtime"], "Guest rebuilt")
     (proof / "report.json").write_text(json.dumps(dict(before=before, after=after, protected=saved), indent=2))

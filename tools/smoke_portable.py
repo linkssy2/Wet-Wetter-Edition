@@ -27,8 +27,9 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
-def layout(root):
-    require({p.name for p in root.iterdir()} == LAYOUT, "Unexpected install root")
+def layout(root, managed=False):
+    expected = LAYOUT | {"recompdata"} if managed else LAYOUT
+    require({p.name for p in root.iterdir()} == expected, "Unexpected install root")
     require(all(p.resolve() == p for p in root.iterdir()), "Redirected install root")
 
 
@@ -184,7 +185,8 @@ def exercise(case, archive):
             "Expected fresh, disposable staging")
     report = dict(status="failed", stage=info)
     manager = json.loads((root / "recomplauncher.json").read_text(encoding="utf-8"))["start"]
-    require(manager == {"program": ["Play WET.exe"], "args": ["launch"]}, "Unexpected manager command")
+    require(manager["program"][0] == "Play WET.exe" and manager["args"] == ["launch"] and
+            manager["opens"] == "game", "Unexpected manager command")
     try:
         for label, app, args in (("launcher", "WET Launcher.exe", []), ("direct", "Play WET.exe", []),
                                  ("managed", manager["program"][0], manager["args"])):
@@ -193,7 +195,10 @@ def exercise(case, archive):
             cwd.mkdir()
             capture = "cwd-" + label
             env = {k: v for k, v in os.environ.items() if not k.upper().startswith(
-                ("PYTHON", "WET_", "XEX_", "REXLIVELESS_", "SDL_", "PATH", "VIRTUAL_ENV"))}
+                ("PYTHON", "WET_", "XEX_", "REXLIVELESS_", "SDL_", "PATH", "VIRTUAL_ENV", "RECOMPLAUNCHER"))}
+            if label == "managed":
+                (root / "recompdata").mkdir(exist_ok=True)
+                env.update(RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(root / "recompdata"))
             env.update(PATH=str(Path(os.environ["SystemRoot"]) / "System32"), SDL_AUDIO_DRIVER="dummy",
                        WET_REXLIVELESS="1", REXLIVELESS_SERVER="http://127.0.0.1:1396", XEX_CAPTURE_DIR=capture)
             result = report[label] = dict(entry=str(root / app), args=args, entry_cwd=str(cwd),
@@ -207,7 +212,7 @@ def exercise(case, archive):
             print(f"Testing {label} in {cwd}", flush=True)
             run(cwd, game, gui, result, args=args, environment=env, capture_ms=(4000, 9500),
                 setup=(lambda *handles: install(root, report, *handles)) if gui else None)
-            layout(root)
+            layout(root, managed=label == "managed")
             guard(game)
             require(prepared(game) == report["prepared"], "Guest, stamp or receipt changed during play")
             result["cache_bytes"] = {n: (game / "cache" / n).stat().st_size for n in report["prepared"]["cache"]}

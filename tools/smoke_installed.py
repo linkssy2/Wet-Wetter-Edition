@@ -50,7 +50,7 @@ def main():
     require(" " not in options.name, "Replay names cannot contain spaces")
     root = case / WRAPPER
     game = root / "game"
-    layout(root)
+    layout(root, managed=(root / "recompdata").is_dir())
     stage = json.loads((case / "stage.json").read_bytes())
     require(stage["manifest"] == smoke.digest(root / "support/SHA256SUMS"), "Changed package manifest")
     require(smoke.digest(game / "WET.exe") + "  game/WET.exe" in read(root / "support/SHA256SUMS").splitlines(),
