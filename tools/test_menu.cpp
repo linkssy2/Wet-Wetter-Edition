@@ -37,6 +37,9 @@ namespace wet::pc {
 bool InGame() { return false; }
 bool keyboard = true;
 bool KeyboardMouse() { return keyboard; }
+input::PadType ControllerStyle(const ControllerLayout& layout) {
+    return layout.Style(input::PadType::Xbox, input::PadType::Disconnected);
+}
 }
 namespace wet::aim { void Configure(unsigned, bool) {} }
 namespace wet::prompts { void SetBinding(unsigned, unsigned) {} }
@@ -59,6 +62,20 @@ void page(const char* title, int rows, int focus) {
 }
 
 void padActivity() {
+    using namespace input;
+    ControllerLayout layout;
+    assert(layout.Style(PadType::Xbox, PadType::PlayStation) == PadType::PlayStation);
+    assert(layout.Style(PadType::Switch, PadType::Xbox) == PadType::Switch);
+    assert(layout.Style(PadType::PlayStation, PadType::Disconnected) == PadType::PlayStation);
+    layout.prompts = 1;
+    assert(layout.Style(PadType::PlayStation, PadType::PlayStation) == PadType::Xbox);
+    for (bool ab : {false, true}) for (bool xy : {false, true}) {
+        layout.swapAB = ab;
+        layout.swapXY = xy;
+        assert(layout.Remap(kA | kY | kStart) == ((ab ? kB : kA) | (xy ? kX : kY) | kStart));
+        for (unsigned mask = 0; mask <= 0xffff; ++mask)
+            assert(layout.Remap(layout.Remap(mask)) == mask);
+    }
     PadActivity activity;
     input::Pad pad{.connected = true};
     for (int position : {0, 6500, 9600, 9900}) {
@@ -191,6 +208,32 @@ void recovery(const std::filesystem::path& file, bool wait) {
     std::puts("PASS renderer fallback, display veto, atomic save failure, retry and unknown settings");
 }
 
+void controllerOptions() {
+    choose(3);
+    choose(1);
+    page("CONTROLLER", 5, 0);
+    assert(label(1) == "PROMPTS AUTO" && label(4) == "BACK");
+    choose(0, 2); // Stock controller layout.
+    choose(3);
+    choose(1);
+    choose(1);
+    choose(1);
+    choose(2);
+    choose(3);
+    assert(label(1) == "PROMPTS PLAYSTATION" && label(4) == "APPLY");
+    assert(Controller() == ControllerLayout{});
+    choose(4);
+    app::Load();
+    InitSettings();
+    assert(Controller().prompts == 2 && Controller().swapAB && Controller().swapXY);
+    choose(3);
+    choose(2);
+    choose(4);
+    choose(0);
+    assert(Controller() == ControllerLayout{});
+    std::puts("PASS controller page, stock layout, button swaps, TOML and defaults");
+}
+
 int main(int argc, char** argv) {
     padActivity();
     const auto file = app::ExeDir() / app::kGame.settings;
@@ -237,6 +280,7 @@ int main(int argc, char** argv) {
     choose(1);
     assert(ChestMotion() == 100 && ButtMotion() == 100 && !std::filesystem::exists(file));
     assert(!InteractableRagdolls() && !ForeverRagdolls());
+    controllerOptions();
     choose(0);
     choose(2);
     call("slide", 0, .72);

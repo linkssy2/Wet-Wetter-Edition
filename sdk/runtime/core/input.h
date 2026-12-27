@@ -3,9 +3,12 @@
 
 namespace input {
 
+enum class PadType : uint8_t { Disconnected, Xbox, PlayStation, Switch };
+
 // the console controller's report: XINPUT_GAMEPAD buttons, triggers 0-255, sticks with y up
 struct Pad {
     bool connected = false;
+    PadType type = PadType::Disconnected;  // physical pad only, independent of keyboard emulation
     uint16_t buttons = 0;
     uint8_t left_trigger = 0;
     uint8_t right_trigger = 0;

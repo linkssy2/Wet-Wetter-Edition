@@ -77,7 +77,6 @@ void Init() {
     // WGI reads the triggers apart and HIDAPI takes PlayStation and Switch pads. Reads come from the guest's threads,
     // so SDL's own thread takes the device notices.
     SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
     SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
@@ -104,6 +103,12 @@ Pad Poll(int port) {
         UpdatePads();
         if (SDL_Gamepad* pad = PadOn(port)) {
             p.connected = true;
+            // SDL maps positions consistently. The label tells us which legends to show.
+            switch (SDL_GetGamepadButtonLabel(pad, SDL_GAMEPAD_BUTTON_SOUTH)) {
+                case SDL_GAMEPAD_BUTTON_LABEL_CROSS: p.type = PadType::PlayStation; break;
+                case SDL_GAMEPAD_BUTTON_LABEL_B: p.type = PadType::Switch; break;
+                default: p.type = PadType::Xbox; break;
+            }
             constexpr std::pair<SDL_GamepadButton, uint16_t> kButtons[] = {
                 {SDL_GAMEPAD_BUTTON_DPAD_UP, kDpadUp},
                 {SDL_GAMEPAD_BUTTON_DPAD_DOWN, kDpadDown},

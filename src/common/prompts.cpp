@@ -1,5 +1,6 @@
 #include "common/prompts.h"
 #include "common/pc.h"
+#include "common/pad_activity.h"
 #include "core/input.h"
 #include "gpu/texturedumper.h"
 #include <algorithm>
@@ -31,13 +32,19 @@ Context current = Context::Menu;
 // corresponding bindings even if a key changes during a texture upload.
 thread_local Keys layout;
 thread_local Context context;
+thread_local pc::ControllerLayout controller;
+thread_local input::PadType style;
 thread_local uint32_t generation;
 uint32_t Variant() {
     std::lock_guard lock(guard);
-    if (!pc::KeyboardMouse()) return 0;
-    if (!generation || playing != layout || current != context) {
+    const auto pad = pc::Controller();
+    const auto next = pc::KeyboardMouse() ? input::PadType::Disconnected : pc::ControllerStyle(pad);
+    if (next == input::PadType::Xbox && !pad.swapAB && !pad.swapXY) return 0;
+    if (!generation || playing != layout || current != context || style != next || controller != pad) {
         layout = playing;
         context = current;
+        style = next;
+        controller = pad;
         if (++generation == 0) generation = 1;
     }
     return generation;
@@ -215,6 +222,43 @@ bool Covers(const xenos::TextureFetch& t, DXGI_FORMAT format) {
         (t.width == 512 && (t.height == 256 || t.height == 64)));
 }
 
+// SDL reports physical positions. Preserve the game's tint and key off the
+// silhouette, as in the keyboard legends above.
+bool PadInk(unsigned action, float x, float y) {
+    const bool ps = style == input::PadType::PlayStation;
+    const bool sw = style == input::PadType::Switch;
+    if (action >= input::kA && action <= input::kY) {
+        const float r2 = x*x + y*y;
+        if (r2 > 23*23) return false;
+        if (ps) {
+            const float u = std::abs(x), v = std::abs(y);
+            switch (action) {
+                case input::kA: return std::max(u, v) > 11 || std::abs(u-v) > 3;
+                case input::kB: return r2 > 14*14 || r2 < 10*10;
+                case input::kX: return std::max(u, v) > 13 || std::max(u, v) < 9;
+                case input::kY: return y > 11 || u*1.7f > y+16 || (y < 7 && u*1.7f < y+8);
+            }
+        }
+        const auto letters = sw ? "BAYX" : "ABXY";
+        return !Label({letters + (std::countr_zero(action) - 12), 1}, x, y);
+    }
+    std::string_view label;
+    switch (action) {
+        case input::kLeftShoulder: label = ps ? "L1" : "L"; break;
+        case input::kRightShoulder: label = ps ? "R1" : "R"; break;
+        case LT: label = ps ? "L2" : sw ? "ZL" : "LT"; break;
+        case RT: label = ps ? "R2" : sw ? "ZR" : "RT"; break;
+        case input::kStart: label = ps ? "OPT" : sw ? "+" : "START"; break;
+        case input::kBack: label = ps ? "SHARE" : sw ? "-" : "BACK"; break;
+        case input::kLeftThumb: label = "L3"; break;
+        case input::kRightThumb: label = "R3"; break;
+        case Move: label = "L"; break;
+        case Look: label = "R"; break;
+        default: return false;
+    }
+    return Box(x, y, 23, 17, 9) && !Label(label, x, y);
+}
+
 // The Controls movie draws the illustration in two tiles. Its second UV
 // origin is (41, 256). Keep the game's translated labels and the outer
 // ends of their leaders fixed. The diagram always shows gameplay bindings.
@@ -260,10 +304,18 @@ void Controls(bool bottom, Image& out) {
     };
     for (auto [x, y, size, action] : caps) {
         unsigned key = action == Look ? Look : layout[std::countr_zero(action)];
+        const bool pad = style != input::PadType::Disconnected;
+        if (pad && action >= Forward) {
+            if (action != Backward) continue;
+            action = Move;
+            x = 107;
+        }
+        const bool usePad = pad && action > input::kDpadRight;
+        const unsigned button = controller.Remap(action);
         for (int i = -size; i <= size; ++i) for (int j = -size; j <= size; ++j) {
             float u = i * 26.f / size, v = j * 26.f / size;
             if (Box(u, v, 26, 26, 6))
-                plot(2*x+i, 2*y+j, key && Ink(key, u, v) ? paper : ink);
+                plot(2*x+i, 2*y+j, (usePad ? PadInk(button, u, v) : key && Ink(key, u, v)) ? paper : ink);
         }
     }
 }
@@ -276,12 +328,20 @@ bool Generate(uint32_t variant, uint64_t hash, const Level& original, Image& out
     }
     if (!hash || (original.pitch != 128 && original.pitch != 256)) return false;
     const auto& keys = context == Context::Gameplay ? layout : menu;
+    const bool pad = style != input::PadType::Disconnected;
     unsigned key = 0, rgb = 0;
     for (const auto& glyph : glyphs) {
         auto it = std::find(std::begin(glyph.keys), std::end(glyph.keys), hash);
         if (it == std::end(glyph.keys)) continue;
         rgb = colors[it - glyph.keys];
-        if (context == Context::Cinematic && glyph.action == input::kB) key = 2; // Right mouse button.
+        if (pad) {
+            key = context == Context::Menu ? glyph.action : controller.Remap(glyph.action);
+            // Keep the original stick, directional and unaffected Xbox glyphs.
+            if (style == input::PadType::Xbox && key == glyph.action) return false;
+            if (key <= input::kDpadRight || !std::has_single_bit(key)) return false;
+            if (style == input::PadType::Switch && (key == input::kLeftThumb || key == input::kRightThumb))
+                return false;
+        } else if (context == Context::Cinematic && glyph.action == input::kB) key = 2; // Right mouse button.
         else if (context == Context::Cinematic && glyph.action == input::kStart) key = Escape;
         else key = std::has_single_bit(glyph.action) ? keys[std::countr_zero(glyph.action)] : glyph.action;
         break;
@@ -297,7 +357,7 @@ bool Generate(uint32_t variant, uint64_t hash, const Level& original, Image& out
         for (unsigned s = 0; s < 4; ++s) {
             float x = (i % side + .25f + .5f * (s & 1)) * .75f - 24;
             float y = (i / side + .25f + .5f * (s >> 1)) * .75f - 24;
-            samples += Ink(key, x, y);
+            samples += pad ? PadInk(key, x, y) : Ink(key, x, y);
         }
         // Slightly weather the print without thinning its edges.
         const auto tone = 255 - ((i * 2654435761u) >> 28);

@@ -12,7 +12,9 @@
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <mutex>
+#include <string_view>
 #include "kernel/kernel.h"
 #include "core/input.h"
 #include "live/guide.h"
@@ -34,7 +36,17 @@ constexpr uint32_t GameplayState = 0x248;
 std::atomic<uint32_t> state;
 std::mutex timingLock;
 FrameTiming timing;
-std::atomic<bool> kb{true};
+const auto initialPad = [] {
+    const char* managed = std::getenv("RECOMPLAUNCHER");
+    const char* type = std::getenv("RECOMPLAUNCHER_PAD");
+    if (managed && std::string_view(managed) == "1" && type) {
+        if (std::string_view(type) == "playstation") return PadType::PlayStation;
+        if (std::string_view(type) == "xbox") return PadType::Xbox;
+    }
+    return PadType::Disconnected;
+}();
+std::atomic<PadType> physicalPad{PadType::Disconnected}, padHint{initialPad};
+std::atomic<bool> kb{initialPad == PadType::Disconnected};
 std::mutex keys;
 std::array<bool, 258> held{}, taps{};
 uint64_t wheelUntil[2]{};
@@ -178,6 +190,9 @@ std::string Fps(bool graph) {
 uint32_t State() { return state.load(); }
 bool InGame() { return State() == GameplayState; }
 bool KeyboardMouse() { return kb.load(); }
+input::PadType ControllerStyle(const ControllerLayout& layout) {
+    return layout.Style(physicalPad, padHint);
+}
 void Window(void* window) {
     RECT client{};
     if (GetClientRect(static_cast<HWND>(window), &client)) view::Resize(client.right, client.bottom);
@@ -271,7 +286,8 @@ bool Message(void* window, uint32_t msg, uintptr_t key, intptr_t lp, intptr_t* r
         case WM_MOUSEMOVE: {
             int x = GET_X_LPARAM(lp), y = GET_Y_LPARAM(lp);
             if (x != lastX || y != lastY) {
-                Device(true);
+                // A newly shown window reports the stationary pointer once.
+                if (lastX != -1 || lastY != -1) Device(true);
                 lastX = x;
                 lastY = y;
                 if (PointerActive() && kb) {
@@ -344,6 +360,10 @@ void Input(int port, input::Pad& pad) {
     static PadActivity activity;
     const bool foreground = Focused();
     const bool focus = foreground && !wet::live::IsOpen();
+    if (physicalPad.exchange(pad.type) != PadType::Disconnected && pad.type == PadType::Disconnected) {
+        padHint = PadType::Disconnected; // The launcher's hint was for the first controller.
+        Device(true);
+    }
     if (focus && activity.Poll(pad)) Device(false);
     const int mode = focus ? (kb ? (Menu() ? 1 : InGame() && aim::Active() ? 2 : 0) : 0) : 3;
     if (mode != cursorMode && app::Window()) {
@@ -365,6 +385,8 @@ void Input(int port, input::Pad& pad) {
     const bool tilt = PadActivity::Moved(horizontal, pad.lx, 18000, 10000);
     const bool sideways = abs(pad.lx) > abs(pad.ly);
     if (kb && Menu()) pad.lx = pad.ly = pad.rx = pad.ry = 0;
+    // Leave menu navigation and keyboard bindings independent of gameplay swaps.
+    if (context != prompts::Context::Menu) pad.buttons = uint16_t(Controller().Remap(pad.buttons));
     if (port == KeyboardPort()) {
         std::array<bool, 258> active;
         {

@@ -9,6 +9,7 @@
 #include "aim.h"
 #include "bridge.h"
 #include "pc.h"
+#include "pad_activity.h"
 #include "prompts.h"
 #include "audio/xaudio2.h"
 #include "core/log.h"
@@ -47,8 +48,10 @@ constexpr const char* actions[] = {
 };
 constexpr uint32_t minFov = 75, maxFov = 150, minReticle = 50, maxReticle = 200, viewStep = 5;
 constexpr const char* aspects[] = {"16:9", "DISPLAY", "21:9", "32:9"};
+constexpr const char* promptStyles[] = {"AUTO", "XBOX", "PLAYSTATION", "SWITCH"};
 struct Controls {
     Keys bindings = defaults;
+    ControllerLayout pad;
     uint32_t volume = 100, sensitivity = 100;
     uint32_t chest = 100, butt = 100;
     uint32_t fov = 100, reticle = 100, aspect = 0;
@@ -57,6 +60,7 @@ struct Controls {
     bool operator==(const Controls&) const = default;
 };
 Controls saved, edit;
+std::atomic<ControllerLayout> controller{};
 std::atomic<uint32_t> bindings[defaults.size()]{};
 std::atomic<bool> showFps, open;
 std::atomic<bool> filmGrain{true};
@@ -116,10 +120,10 @@ int SpeakerRow() {
 // Graphics through Gameplay are the root rows. Display through Effects
 // are the Graphics rows, in the same order on the title and pause screens.
 enum Page { Stock, Graphics, Audio, Mouse, Gameplay, Display, Rendering, Physics, Effects, Speakers, Bindings,
-            Movement, Actions, Combat, Other, Defaults, Save, Confirm };
+            Movement, Actions, Combat, Other, Gamepad, Defaults, Save, Confirm };
 constexpr const char* titles[] = {"OPTIONS", "GRAPHICS", "AUDIO", "KEYBOARD & MOUSE", "GAMEPLAY",
                                   "DISPLAY", "RENDERING", "BODY PHYSICS", "VIEW & EFFECTS", "SPEAKERS", "BINDINGS",
-                                  "MOVEMENT", "ACTIONS", "COMBAT", "OTHER", "RESTORE DEFAULTS", "SAVE CHANGES"};
+                                  "MOVEMENT", "ACTIONS", "COMBAT", "OTHER", "CONTROLLER", "RESTORE DEFAULTS", "SAVE CHANGES"};
 Page page = Stock, category = Graphics;
 auto& guard = app::SettingsLock();
 #ifdef _WIN32
@@ -165,6 +169,7 @@ void Publish() {
     LOGR("WET PC: ragdolls interactable %u forever %u", unsigned(saved.interactableRagdolls), unsigned(saved.foreverRagdolls));
 #endif
     aim::Configure(saved.sensitivity, saved.invert);
+    controller = saved.pad;
     for (unsigned i = 0; i < defaults.size(); ++i) {
         bindings[i] = saved.bindings[i];
         if (defaults[i]) prompts::SetBinding(1u << i, saved.bindings[i]);
@@ -325,6 +330,7 @@ void Back() {
     else if (page == Bindings) Go(Mouse, 2);
     else if (page >= Display && page <= Effects) Go(Graphics, page - Display);
     else if (page == Speakers) Go(Audio, 2);
+    else if (page == Gamepad) Go(Gameplay, 1);
     else if (page == Defaults) Go(Gameplay, 2);
     else if (page == Save) Go(category);
     else if (page != Stock && Changed()) Go(Save);
@@ -378,6 +384,12 @@ std::string Label(int row) {
             constexpr const char* labels[] = {"GAME SETTINGS", "CONTROLLER", "DEFAULTS", "STORAGE", "BACK"};
             return labels[row];
         }
+        case Gamepad:
+            if (row == 0) return "CONTROLS";
+            if (row == 1) return std::string("PROMPTS ") + promptStyles[edit.pad.prompts];
+            if (row == 2) return std::string("SWAP JUMP/SLIDE ") + toggle(edit.pad.swapAB);
+            if (row == 3) return std::string("SWAP SWORD/USE ") + toggle(edit.pad.swapXY);
+            return Changed() ? "APPLY" : "BACK";
         case Physics:
             if (row == 0) return "CHEST " + to_string(edit.chest) + "%";
             if (row == 1) return "BUTT " + to_string(edit.butt) + "%";
@@ -471,6 +483,10 @@ void Adjust(int row, int step) {
     } else if (page == Mouse) {
         if (row == 0) edit.sensitivity = uint32_t(std::clamp(int(edit.sensitivity) + 5 * step, 5, 500));
         if (row == 1) edit.invert = !edit.invert;
+    } else if (page == Gamepad) {
+        if (row == 1) edit.pad.prompts = Next(edit.pad.prompts, step, {0, 1, 2, 3});
+        if (row == 2) edit.pad.swapAB = !edit.pad.swapAB;
+        if (row == 3) edit.pad.swapXY = !edit.pad.swapXY;
     } else if (page == Physics && row < 2) {
         auto& value = row ? edit.butt : edit.chest;
         value = uint32_t(std::clamp(int(value) + step * 20, 0, 200));
@@ -496,7 +512,7 @@ void ResetPhysics() {
 
 void Select(int row) {
     if (listening >= 0) return;
-    if (row == 4 && (page == Graphics || page == Audio || page == Mouse))
+    if (row == 4 && (page == Graphics || page == Audio || page == Mouse || page == Gamepad))
         return Changed() ? Apply() : Back();
     switch (page) {
         case Stock:
@@ -531,7 +547,10 @@ void Select(int row) {
                 edit.sensitivity = 100;
             }
             break;
-        case Gameplay: return row == 2 ? Go(Defaults) : Back();
+        case Gameplay:
+            if (row == 1) return Go(Gamepad);
+            return row == 2 ? Go(Defaults) : Back();
+        case Gamepad: break;
         case Physics:
             if (row == 4) {
                 ResetPhysics();
@@ -545,6 +564,7 @@ void Select(int row) {
             constexpr Page pages[] = {Graphics, Audio, Mouse, Physics, Gameplay};
             category = pages[row];
             const Controls clean{};
+            if (row == 4) edit.pad = clean.pad;
             if (category == Graphics || row == 4) {
                 video = {app::DisplayMode::Borderless, 0, 0, 100, app::kFpsCapRefresh, true,
                          app::DefaultRenderer(), 0, 0};
@@ -601,7 +621,10 @@ std::vector<app::Option> Options() {
         {"forever_ragdolls", &saved.foreverRagdolls, nullptr},
         {"master_volume", nullptr, &saved.volume},
         {"mute", &saved.mute, nullptr}, {"mouse_sensitivity", nullptr, &saved.sensitivity},
-        {"mouse_invert_y", &saved.invert, nullptr}
+        {"mouse_invert_y", &saved.invert, nullptr},
+        {"controller_prompts", nullptr, &saved.pad.prompts},
+        {"controller_swap_ab", &saved.pad.swapAB, nullptr},
+        {"controller_swap_xy", &saved.pad.swapXY, nullptr}
     };
     for (unsigned i = 0; i < defaults.size(); ++i)
         if (keys[i]) options.push_back({keys[i], nullptr, &saved.bindings[i]});
@@ -625,6 +648,7 @@ void InitSettings() {
     saved.fov = (std::clamp(saved.fov, minFov, maxFov) + viewStep / 2) / viewStep * viewStep;
     saved.reticle = (std::clamp(saved.reticle, minReticle, maxReticle) + viewStep / 2) / viewStep * viewStep;
     if (saved.aspect >= std::size(aspects)) saved.aspect = 0;
+    if (saved.pad.prompts >= std::size(promptStyles)) saved.pad.prompts = 0;
     saved.chest = std::min(saved.chest, 200u);
     saved.butt = std::min(saved.butt, 200u);
 #ifdef WET_REPLAY
@@ -646,6 +670,7 @@ void InitSettings() {
     Publish();
 }
 
+ControllerLayout Controller() { return controller.load(); }
 uint32_t Binding(unsigned button) {
     if (!std::has_single_bit(button) || button >= (1u << defaults.size())) return 0;
     return bindings[std::countr_zero(button)].load();
@@ -740,7 +765,12 @@ wet::MenuResult wet::ExternalCall(std::string_view op, int row, double value) {
     if (op == "title") {
         if (!warning.empty() && listening < 0) return warning;
         if (page == Confirm) return std::string("KEEP?");
-        if (listening >= 0) return std::string(KeyboardMouse() ? "ESC TO CANCEL" : "B TO CANCEL");
+        if (listening >= 0) {
+            if (KeyboardMouse()) return std::string("ESC TO CANCEL");
+            const auto style = ControllerStyle(Controller());
+            if (style == input::PadType::PlayStation) return std::string("CIRCLE TO CANCEL");
+            return std::string(style == input::PadType::Switch ? "A TO CANCEL" : "B TO CANCEL");
+        }
         return std::string(titles[page]);
     }
     if (op == "label") return Label(row);
@@ -790,8 +820,9 @@ wet::MenuResult wet::ExternalCall(std::string_view op, int row, double value) {
     if (op == "select" && row >= 0 && row < 5) {
         if (row >= Rows()) return 99.0;
         // The movie dispatches these through its original transitions and storage checks.
-        if ((page == Audio && row == 3) || (page == Gameplay && (row == 0 || row == 1 || row == 3))) {
-            const int native = page == Audio ? 0 : row == 3 ? 3 : row + 1;
+        if ((page == Audio && row == 3) || (page == Gameplay && (row == 0 || row == 3)) ||
+            (page == Gamepad && row == 0)) {
+            const int native = page == Audio ? 0 : page == Gamepad ? 2 : row == 3 ? 3 : 1;
             if (Changed()) {
                 Go(Save);
                 pendingNative = native;
