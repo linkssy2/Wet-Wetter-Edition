@@ -139,6 +139,7 @@ CSS = b"""
 
 
 def gui():
+    managed = os.environ.get("RECOMPLAUNCHER") == "1"
     try:
         import gi
         gi.require_version("Gtk", "3.0")
@@ -220,7 +221,8 @@ def gui():
     def finished(ok, message, installed):
         nonlocal offer
         offer = message.removeprefix("update|") if ok and message.startswith("update|") else None
-        updates.set_label(f"Install {offer} and restart" if offer else "Check for updates")
+        if not managed:
+            updates.set_label(f"Install {offer} and restart" if offer else "Check for updates")
         if offer:
             message = f"WET {offer} is available. Choose Install to update and restart."
         window.show()
@@ -228,7 +230,7 @@ def gui():
         pending = (ROOT / "support/.prepare-required").exists() and not installed
         main.set_label("Play" if installed else "Prepare" if pending else "Install")
         repair.set_label("Verify files" if installed else "Verify source")
-        (updates if updates.get_visible() else main).grab_focus()
+        (updates if updates.get_visible() and not managed else main).grab_focus()
         say("Choose Prepare to finish the update from your installed game files."
             if ok and pending and not updates.get_visible() else message)
         if not ok:
@@ -245,7 +247,8 @@ def gui():
             finished(False, f"Update installed. Reopen WET.sh to continue. {error}", False)
 
     def check_updates():
-        start("update" if offer else "check")
+        if not managed:
+            start("update" if offer else "check")
 
     def start(action):
         buttons.set_sensitive(False)
@@ -382,6 +385,9 @@ def gui():
     language = button("Game language", lambda: change_language(1))
     button("›", lambda: change_language(1)).get_accessible().set_name("Next game language")
     updates = button("Check for updates", check_updates)
+    if managed:
+        updates.set_label("Updates via RecompLauncher")
+        updates.set_sensitive(False)
     button("Back", lambda: show_settings(False))
     window.connect("delete-event", lambda *_: not buttons.is_sensitive())
     window.connect("destroy", Gtk.main_quit)

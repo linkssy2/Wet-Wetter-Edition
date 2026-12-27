@@ -1,4 +1,7 @@
 using System;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
 using System.Windows;
 
 namespace Wet
@@ -10,6 +13,24 @@ namespace Wet
         {
             try
             {
+                if (Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1")
+                {
+                    if (args.Length == 0 && !File.Exists(Path.Combine(Runtime.Game, ".wet-ready.json")))
+                    {
+                        // Skip Easy Setup starts the program without launch arguments.
+                        var setup = new ProcessStartInfo(Path.Combine(Runtime.Root, "WET Launcher.exe")) {
+                            UseShellExecute = false, WorkingDirectory = Runtime.Root
+                        };
+                        using (var launcher = Process.Start(setup))
+                        {
+                            launcher.WaitForExit();
+                            return launcher.ExitCode;
+                        }
+                    }
+                    // A GUI executable may have redirected pipes but no console code page.
+                    Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
+                    Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
+                }
                 if (args.Length != 0)
                 {
                     if (args[0] == "prepare" && (args.Length == 1 ||

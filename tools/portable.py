@@ -141,6 +141,49 @@ def source(files, chosen):
     return matches[0]
 
 
+def progress(amount, message):
+    if os.environ.get("RECOMPLAUNCHER") == "1":
+        print(f"progress {amount} {message}", flush=True)
+
+
+def setup_source(files, identity, chosen, ready, current):
+    """Both managed launchers accept a new pick or rebuild from the retained disc."""
+    if os.environ.get("RECOMPLAUNCHER") != "1":
+        return source(files, chosen)
+    progress(0, "Checking WET files")
+    selected = None
+    if chosen is not None:
+        # Never silently accept a different pick just because a prior build exists.
+        try:
+            selected = source(files, chosen)
+        except InterruptedError:
+            raise
+        except (OSError, ValueError) as error:
+            reason = " ".join(str(error).splitlines())
+            print(f"wrong-input game Choose the {prepare.IDENTITY} base disc. {reason}", flush=True)
+            raise
+    if local(READY).is_file():
+        try:
+            ready(files, identity, True)
+        except (FileNotFoundError, ValueError, KeyError, TypeError):
+            pass  # Repair missing, stale or damaged outputs below.
+        else:
+            progress(1, "Already built")
+            return None
+    if selected is None:
+        retained = prepare.DISC if (prepare.DISC / "default.xex").is_file() else None
+        selected = source(files, str(retained) if retained else None)
+    cancelled()
+    # A killed setup must not leave prepare.done pointing at a partial build.
+    if READY.is_file():
+        if current(receipt(), identity):
+            READY.replace(local(RESUME))
+        else:
+            READY.unlink()
+    progress(0.25, "Installing verified disc files")
+    return selected
+
+
 def movies_valid():
     return all(local(PC / name).is_file() and digest(PC / name) == sha for name, sha in MOVIES.items())
 
@@ -246,10 +289,14 @@ def ready(files, identity, deep):
 
 
 def install(files, identity, chosen):
-    path, rows = source(files, chosen)
+    selected = setup_source(files, identity, chosen, ready, current)
+    if selected is None:
+        return
+    path, rows = selected
     if path != prepare.DISC:
         prepare.install(path, rows, files)
     cancelled()
+    progress(0.5, "Preparing menus and game code")
     build_movies()
     stamp = stamp_for(HOST)
     if current(receipt(), identity) or current(receipt(RESUME), identity):
@@ -261,6 +308,7 @@ def install(files, identity, chosen):
         # Keep this separate from readiness until every cache has been verified.
         atomic(RESUME, json.dumps({"package": identity, "guest": digest(GUEST)}).encode("ascii"))
     cancelled()
+    progress(0.75, "Preparing shaders and local pipelines")
     cache = shaders()
     cancelled()
     check(stamp == stamp_for(HOST), "WET changed during installation. Retry setup.")
@@ -272,6 +320,7 @@ def install(files, identity, chosen):
     atomic(READY, json.dumps(record, indent=2).encode("ascii"))
     local(RESUME).unlink(missing_ok=True)
     local(PENDING).unlink(missing_ok=True)
+    progress(1, "WET is ready")
 
 
 def main():

@@ -1,5 +1,6 @@
 """Offline setup checks using a miniature synthetic XDVDFS disc."""
 import hashlib
+import io
 import os
 from pathlib import Path
 import struct
@@ -158,6 +159,48 @@ class Portable(unittest.TestCase):
         self.assertFalse(portable.RESUME.exists())
         self.assertTrue(portable.current(portable.receipt(), "build"))
         self.assertEqual((portable.GAME / "settings.toml").read_bytes(), b"user")
+
+    def test_managed_rebuild_without_original_copy(self):
+        self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER="1"))
+        output = self.enterContext(patch("sys.stdout", new_callable=io.StringIO))
+        iso = self.root / "WET disc.iso"
+        iso.write_bytes(self.data)
+        portable.HOST.write_bytes(b"host")
+        settings = portable.GAME / "settings.toml"
+        settings.write_bytes(b"user")
+        self.enterContext(patch.object(portable, "build_movies"))
+        self.enterContext(patch.object(portable, "movies_valid", return_value=True))
+        self.enterContext(patch.object(portable, "inputs_valid", return_value=True))
+        compile_game = self.enterContext(patch.object(portable, "compile_guest",
+            side_effect=lambda root, disc, dest: dest.write_bytes(b"verified")))
+        cache = portable.GAME / "cache"
+        cache.mkdir()
+        for name in portable.SHADERS:
+            (cache / name).write_bytes(b"cache content")
+        entries = {name: [13, portable.digest(cache / name)] for name in portable.SHADERS}
+        shaders = self.enterContext(patch.object(portable, "shaders", return_value=entries))
+        portable.install(self.files, "build", str(iso))
+        self.assertIn("progress 1 WET is ready", output.getvalue())
+        original = portable.READY.read_bytes()
+        iso.unlink()
+        portable.install(self.files, "build", None)
+        self.assertIn("progress 1 Already built", output.getvalue())
+        shaders.assert_called_once()
+        compile_game.assert_called_once()
+        with self.assertRaises(FileNotFoundError):
+            portable.install(self.files, "build", str(iso))
+        self.assertIn("wrong-input game ", output.getvalue())
+        self.assertEqual(portable.READY.read_bytes(), original)
+        # A new version should use the installed disc and survive a killed setup.
+        shaders.side_effect = [InterruptedError(), entries]
+        with self.assertRaises(InterruptedError):
+            portable.install(self.files, "next", None)
+        self.assertFalse(portable.READY.exists())
+        self.assertTrue(portable.current(portable.receipt(portable.RESUME), "next"))
+        portable.install(self.files, "next", None)
+        self.assertEqual(compile_game.call_count, 2)
+        self.assertEqual(settings.read_bytes(), b"user")
+        portable.ready(self.files, "next", True)
 
 
 if __name__ == "__main__":

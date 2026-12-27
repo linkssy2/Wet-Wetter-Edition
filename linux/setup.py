@@ -115,10 +115,14 @@ def install_disc(path, rows, files):
 
 
 def install(files, identity, chosen):
-    path, rows = installer.source(files, chosen)
+    selected = installer.setup_source(files, identity, chosen, ready, current)
+    if selected is None:
+        return
+    path, rows = selected
     if path != prepare.DISC:
         install_disc(path, rows, files)
     cancelled()
+    installer.progress(0.5, "Preparing menus and game code")
     installer.build_movies()
     local(GUEST)
     if current(installer.receipt(), identity) or current(installer.receipt(installer.RESUME), identity):
@@ -126,6 +130,7 @@ def install(files, identity, chosen):
     else:
         compile_guest(GAME, prepare.DISC / "default.xex")
         installer.atomic(installer.RESUME, json.dumps({"package": identity, "guest": digest(GUEST)}).encode("ascii"))
+    installer.progress(0.75, "Preparing Vulkan shaders")
     cache = shaders()
     run_host("--check")
     settings = local(GAME / "settings.toml")
@@ -136,6 +141,7 @@ def install(files, identity, chosen):
     installer.atomic(installer.READY, json.dumps(record, indent=2).encode("ascii"))
     local(installer.RESUME).unlink(missing_ok=True)
     local(installer.PENDING).unlink(missing_ok=True)
+    installer.progress(1, "WET is ready")
 
 
 def main():
@@ -167,6 +173,8 @@ def main():
 
 
 if __name__ == "__main__":
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
     try:
         main()
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
