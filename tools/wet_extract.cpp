@@ -1,5 +1,5 @@
 // Local WET setup. Output VPOS, stage, byte count and little-endian Xenos words.
-#include "xex/lzx.h"
+#include "../src/common/lu_block.h"
 #include "xex/xex.h"
 #include <cstdio>
 #include <filesystem>
@@ -12,7 +12,7 @@
 #endif
 
 using Bytes = std::vector<uint8_t>;
-constexpr unsigned kBlock = 0x100000;
+using wet::lu::kBlock;
 
 static uint32_t Read32(const uint8_t* p) {
     return uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
@@ -37,26 +37,6 @@ static bool Programs(std::span<const uint8_t> data) {
     return true;
 }
 
-static bool Unpack(const Bytes& block, unsigned target, Bytes& out) {
-    // WET frames have a final marker, big-endian lengths and five trailer bytes.
-    Bytes stream;
-    size_t pos = 0;
-    for (unsigned at = 0; at < target; at += 0x8000) {
-        if (pos + 5 > block.size()) return false;
-        if (target - at <= 0x8000) {
-            if (block[pos] != 255 || (block[pos + 1] * 256u + block[pos + 2]) != target - at) return false;
-            pos += 3;
-        }
-        size_t n = block[pos] * 256u + block[pos + 1];
-        pos += 2;
-        if (!n || pos + n + 5 > block.size()) return false;
-        stream.insert(stream.end(), block.data() + pos, block.data() + pos + n);
-        pos += n;
-    }
-    if (pos + 5 != block.size() || block[pos] || Read32(block.data() + pos + 1)) return false;
-    return xex::LzxDecompress(stream.data(), stream.size(), kBlock, target, out, false) && out.size() == target;
-}
-
 static bool Archive(std::ifstream& file) {
     // stdin lists selected compressed blocks followed by resource spans in
     // their concatenated output. Some containers straddle a block boundary.
@@ -69,7 +49,7 @@ static bool Archive(std::ifstream& file) {
         if (!(std::cin >> offset >> packed >> target) || packed > kBlock * 2 || !target || target > kBlock)
             return false;
         Bytes block(packed);
-        if (!file.seekg(offset).read((char*)block.data(), packed) || !Unpack(block, target, decoded)) return false;
+        if (!file.seekg(offset).read((char*)block.data(), packed) || !wet::lu::Unpack(block, target, decoded)) return false;
         raw.insert(raw.end(), decoded.begin(), decoded.end());
     }
     for (unsigned i = 0; i < resources; ++i) {

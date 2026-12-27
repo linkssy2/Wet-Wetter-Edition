@@ -16,6 +16,10 @@
 #include <unordered_map>
 #endif
 
+namespace wet {
+void WarmMenuShaders(uint8_t* base);
+}
+
 namespace {
 // 82E0E220 produces a 16-byte GFxValue per argument. The payload starts at +8.
 constexpr uint32_t kBool = 2, kNumber = 3, kString = 4;
@@ -171,6 +175,7 @@ void wet::Pointer(float x, float y, bool down) {
 // Only access the current live root. The mouse listener is installed at 82DFAC88.
 void WetMenuPointer(PPCContext& ctx, uint8_t* base) {
     const auto movie = uint32_t(ctx.r[31]);
+    if (movie) wet::WarmMenuShaders(base);
     Sample sample;
     {
         std::lock_guard lock(pointerLock);
@@ -250,6 +255,7 @@ bool WetExternalInterface(PPCContext& ctx, uint8_t* base) {
         return true;
     }
     double row = 0, value = 0;
+    if (operation == "setOutfit" && count != 2) return true;
     if (count >= 2 && (!Number(args + kValueSize, row) || row != std::trunc(row) ||
                        row < std::numeric_limits<int>::min() || row > std::numeric_limits<int>::max()))
         return true;

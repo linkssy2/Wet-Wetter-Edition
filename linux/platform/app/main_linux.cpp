@@ -142,7 +142,7 @@ void HandoverSwap(){}
     kernel::Shutdown(1);
 }
 void Pace() {
-    using Clock=std::chrono::steady_clock;static auto next=Clock::now();
+    using Clock=std::chrono::steady_clock;thread_local auto next=Clock::now();
     auto cap=Get().fps_cap;if(cap==kFpsCapRefresh)cap=uint32_t(refresh.load());
     const auto now=Clock::now();if(!cap){next=now;return;}
     const auto period=std::chrono::nanoseconds(1000000000ull/cap);next+=period;

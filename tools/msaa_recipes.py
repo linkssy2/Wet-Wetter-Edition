@@ -8,7 +8,7 @@ import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_prepared import REFERENCE, records
+from check_prepared import REFERENCE, records, wounded_draw
 from seed_cache import IMAGE, PH, PIPELINE, ROOT, digest, hash64, require, shader_identity
 
 PLAYTEST = ROOT / 'out/playtest-0.1.5-final/WET-Windows/game'
@@ -83,6 +83,9 @@ def generate(extra):
     prepared = {k for k in ref if f'{hash64(k):016x}' not in excluded}
     require(len(prepared) == spec['prepared'] and len(prepared) + len(excluded) == len(ref),
             'Unexpected prepared pipelines')
+    _, triangles = wounded_draw(prepared)
+    ref.add(triangles)
+    prepared.add(triangles)
     selected = set()
     for run in [*RUNS, PLAYTEST, *extra]:
         seen = measured(run)

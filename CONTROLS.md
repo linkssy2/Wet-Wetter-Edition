@@ -31,6 +31,8 @@ Open **Gameplay → Controller** to set **Prompts** to Auto, Xbox, PlayStation o
 
 Menu navigation stays fixed when you rebind gameplay actions. Cancel a pending binding with Escape or B. Choose **Apply** to keep changes or **Discard** to restore the previous settings.
 
+From the main menu, open **Extra Content → Outfits**. Choose **Default**, **Tortured**, **Workout** or **Wounded**. Confirm with a click, Enter or the controller’s accept button. **Equipped** marks the saved choice. Browsing and backing out leave it unchanged. The outfit affects gameplay only. Workout and Wounded are reconstructions using material from the disc.
+
 To exit, choose **Quit to Desktop** on the main menu and confirm. You can also press F twice or Y twice. Escape, right click or B cancels.
 
 [Back to Wet: Wetter Edition](README.md) · [Installation and recovery](docs/INSTALL.md)

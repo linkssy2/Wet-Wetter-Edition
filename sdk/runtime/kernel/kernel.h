@@ -160,7 +160,9 @@ void AddNamed(const std::string& name, ObjectRef obj);
 
 // dispatcher
 std::mutex& DispatchLock();
-void SignalChanged();  // wakes every waiter, caller holds the lock
+// Caller holds the dispatcher lock through the state change and notification.
+void Wake(Object& o);
+void WakeApc(uint32_t owner);
 void SetSignal(Object& o, int32_t v);
 uint32_t Wait(const std::vector<ObjectRef>& objs, bool wait_all, int64_t timeout_100ns, bool alertable);
 int32_t SetEvent(Object& o);
@@ -200,7 +202,7 @@ struct Thread : Object {
     std::condition_variable resume_cv;
     std::vector<uint32_t> tls_slots;  // KeTlsGetValue and KeTlsSetValue
     PPCContext* ctx = nullptr;
-    void* host = nullptr;  // its host thread, placed on its processor's core
+    std::atomic<void*> host{nullptr};  // SetProcessor can race host thread startup
     Thread() : Object(ObjType::Thread) {}
 };
 using ThreadRef = std::shared_ptr<Thread>;

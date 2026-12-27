@@ -13,6 +13,8 @@ class FrameTiming {
 public:
     using Clock = std::chrono::steady_clock;
 
+    bool Recording() const { return recording; }
+
     void Sample(Clock::time_point now, bool active) {
         using namespace std::chrono;
         if (!active || !recording || now < last || now - last > seconds(1)) {

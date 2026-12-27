@@ -397,6 +397,7 @@ void ppc_note(const char* what) { LOGR("note: %s", what); }
 
 // an SPR a title touches that the runtime does not keep, reported once each
 static void ReportSpr(const char* access, uint32_t spr) {
+    if (!logx::ReportsEnabled()) return;
     static std::mutex lock;
     static std::set<uint32_t> seen;
     std::lock_guard<std::mutex> guard(lock);

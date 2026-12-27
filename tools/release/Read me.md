@@ -1,6 +1,8 @@
 # Wet: Wetter Edition for Windows
 
-Wet: Wetter Edition 0.1.1 runs on 64-bit Windows. It requires your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. Keep the original ISO and any existing saves backed up. No title update is required.
+Wet: Wetter Edition 0.1.2 runs on 64-bit Windows. It requires your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. Keep the original ISO and any existing saves backed up. No title update is required.
+
+**Upgrading from 0.1.1?** Choose **Prepare** or **Install** when prompted. Setup rebuilds the game code and the Extra Content menu from your verified disc files. Leave the old `WET.dll` and generated menus behind when moving saves to a new folder.
 
 ## RecompLauncher
 
@@ -14,7 +16,7 @@ After setup, close WET and the launcher. Copy the backed-up `hdd` folder and `se
 
 ## Standalone first run
 
-1. Extract `Wet-Wetter-Edition-0.1.1-windows.zip` to a new writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.1` together. To use a separate data folder, set `WET_DATA` to its absolute path before setup and every launch. It uses the same layout as `recompdata`. The steps below assume the default portable layout.
+1. Extract `Wet-Wetter-Edition-0.1.2-windows.zip` to a new writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.2` together. To use a separate data folder, set `WET_DATA` to its absolute path before setup and every launch. It uses the same layout as `recompdata`. The steps below assume the default portable layout.
 2. Open **WET Launcher.exe**. In **Game files**, choose your ISO or `default.xex` from a complete extracted disc folder. You can also put one matching ISO in `assets`. Choose **Install**.
 3. After the disc passes verification, confirm **Install**. Leave the launcher open while it extracts the files, compiles the game and prepares shaders for Direct3D 11, Direct3D 12 and Vulkan. This can take several minutes. The bundled tools run locally.
 4. Select **Play**. For later sessions, **Play WET.exe** opens the installed game directly.
@@ -40,6 +42,8 @@ Close the game before installing an update. Confirm **Install** to download the 
 Click or press Enter at the title and autosave screens. On a fresh profile, point to **Create New Game** below **Select Another Device** and click it, then choose a difficulty. Use **Story Mode** to continue. Select **Challenge Mode → Points Count** to choose from all 12 chapters independently of story progress.
 
 Use the wheel or arrow keys to navigate. Click or press Enter to select. Right-click or press Escape to go back.
+
+Choose **Extra Content → Outfits** on the main menu. Confirm an outfit to save it immediately. **Equipped** marks the current choice. The change applies to gameplay and leaves prerecorded movies unchanged.
 
 On the main menu, click **Quit to Desktop** beside **Navigate**, then **Confirm Quit**. You can also press F twice or use Y twice on an Xbox controller. Escape, right-click or B cancels.
 
@@ -77,9 +81,9 @@ On the same page, turn **Film Grain** off to remove grain, dust, scratches, flic
 
 **Audio → Output** opens the speaker list. Choose Auto, Stereo, 5.1 Surround, 7.1 Expanded or Mono, then select Apply in Audio. The 7.1 option spreads the 5.1 surround channels across the side and rear speakers. Use **Mix & Subtitles** for music, voices, effects and subtitles.
 
-In **Graphics → Rendering**, Scale is a percentage of your selected output resolution. At 2560 × 1440, 150% renders a 3840 × 2160 scene. MSAA smooths geometry edges. Filter improves texture detail at oblique angles. Higher scale and MSAA together increase GPU memory use. If the frame rate drops, try 100% scale with 2× MSAA.
+In **Graphics → Rendering**, Scale is a percentage of your selected output resolution. At 2560 × 1440, 150% renders a 3840 × 2160 scene. MSAA smooths geometry edges. Filter improves texture detail at oblique angles. Higher scale and MSAA together increase GPU memory use. If the frame rate drops, try 100% scale with MSAA off.
 
-This build starts in a 1280 × 720 window with a 60 FPS limit. New effects can pause briefly while shaders compile. Replaying the same scene can reuse the local cache.
+A fresh installation starts in a 1280 × 720 window with a 60 FPS limit, native resolution (100% scale) and MSAA off. New effects can pause briefly while shaders compile. Replaying the same scene can reuse the local cache.
 
 ## Local files and recovery
 

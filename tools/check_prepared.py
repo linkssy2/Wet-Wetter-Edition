@@ -12,6 +12,17 @@ from seed_cache import ROOT, SH, PH, SHADER, PIPELINE, digest, hash64, require
 REFERENCE = ROOT / "evidence/ragdoll01/cache/reference"
 
 
+def wounded_draw(keys):
+    # Wounded reuses the gameplay shirt shaders with a triangle list. The
+    # only change to its captured D3D12 state is strip_cut (word 18).
+    strip = next((key for key in keys if hash64(key) == 0x912524B7547D5478), None)
+    require(strip is not None, "Missing WET shirt pipeline")
+    triangles = strip[:88] + bytes(4) + strip[92:]
+    require(hash64(triangles) == 0xF55DA91992B1A34C and triangles not in keys,
+            "Unexpected Wounded outfit pipeline")
+    return strip, triangles
+
+
 def records(stream, shader, stop=None):
     header, layout = (SH, SHADER) if shader else (PH, PIPELINE)
     require(stream.read(8) == header, f"Wrong format in {stream.name}")
@@ -54,6 +65,12 @@ def check(cache, mode, reference=REFERENCE, render_scale=1.0):
                 require(not driver and key not in offsets, "Unexpected private record")
                 offsets[key] = (pos, header)
             require(len(offsets) == manifest[file]["records"], "Starter count mismatch")
+            triangles = None
+            if not shader and reference == REFERENCE:
+                strip, triangles = wounded_draw(offsets)
+                pos, header = offsets[strip]
+                offsets[triangles] = (pos, triangles + header[len(strip):])
+                setup_count += 1
             scaled = set()
             if not shader and render_scale != 1.0:
                 # At 1x sampling a scaled scene also needs variants of the
@@ -77,6 +94,7 @@ def check(cache, mode, reference=REFERENCE, render_scale=1.0):
                 source.seek(pos)
                 require(header == original and source.read(len(payload)) == payload, f"Changed bytes for {key} in {file}")
                 seen.add(key)
+            require(triangles is None or triangles in seen, "Missing Wounded outfit pipeline")
             require(scaled <= seen, "Missing scaled scene draws")
             print(f"{file} {len(seen)}/{len(offsets)} records match the chapter sweep byte for byte")
             if mode == "partial":

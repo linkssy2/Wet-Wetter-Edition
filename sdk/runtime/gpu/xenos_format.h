@@ -156,6 +156,11 @@ struct Level {
 // level 0 and the mips before the packed tail; the tail is left to the levels above it (MaxLOD stops there)
 std::vector<Level> Levels(const TextureFetch& t);
 
+// Write a tightly packed 2D DXT level without reading write-combined upload memory.
+// Returns false without touching out when the layout needs the regular staging path.
+bool TryLoadTiledDxt(const uint8_t* guest, const TextureFetch& t, const Level& l, uint32_t row_pitch,
+                     uint32_t rows, uint8_t* out);
+
 // one face or slice of a level as host rows: untiled, byte order fixed, converted; row_pitch is its row size
 void LoadLevel(const uint8_t* guest, const TextureFetch& t, const Level& l, uint32_t slice, std::vector<uint8_t>& out,
                uint32_t& row_pitch);

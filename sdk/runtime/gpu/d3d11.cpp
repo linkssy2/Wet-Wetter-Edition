@@ -381,7 +381,8 @@ struct Perf {
     uint64_t tex_bytes = 0;
     uint64_t upload_bytes = 0;
     uint32_t shaders = 0;
-    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point start = diag::kDebug ? Clock::now() : Clock::time_point{};
 };
 Perf g_perf;
 
@@ -550,6 +551,7 @@ private:
     std::atomic<bool> lost_{false};
     uint64_t frame_ = 0;
     uint64_t presents_ = 0;
+    TextureWatchBudget watch_budget_;
     bool tearing_ = false;
     uint32_t swap_w_ = 0, swap_h_ = 0;
     uint32_t guest_w_ = 0, guest_h_ = 0;
@@ -653,10 +655,6 @@ private:
     std::vector<KeptIndices> kept_indices_ = std::vector<KeptIndices>(kKeptUploads);
     uint64_t draw_fences_ = 0;  // DrawArgs::fences of the last draw
     uint64_t upload_epoch_ = 1;  // a new fence or the data ring starting over: kept uploads go
-
-    std::chrono::steady_clock::time_point fps_start_ = std::chrono::steady_clock::now();
-    uint32_t fps_frames_ = 0;
-    double fps_ = 0;
 };
 
 D3D11Backend::~D3D11Backend() {
@@ -1357,7 +1355,7 @@ void D3D11Backend::LatchPackKey(Texture& tex, const xenos::TextureFetch& t) {
     texturedumper::Image img{tex.format, t.width, t.height, std::vector<texturedumper::Level>(1)};
     xenos::LoadLevel(Guest(0), t, levels[0], 0, img.levels[0].px, img.levels[0].pitch);
     uint64_t key = texturedumper::Key(t, img.levels[0]);
-    if (texturedumper::WantsDump(key)) {
+    if (!diag::kShipping && texturedumper::WantsDump(key)) {
         img.levels.resize(levels.size());
         for (size_t l = 1; l < levels.size(); l++) {
             xenos::LoadLevel(Guest(0), t, levels[l], 0, img.levels[l].px, img.levels[l].pitch);
@@ -1412,7 +1410,7 @@ void D3D11Backend::ReleasePackTextures() {
 // the hash after it sees every write before it
 void D3D11Backend::CheckBytes(Texture& tex, const xenos::TextureFetch& t, const std::vector<xenos::Level>& levels) {
     bool watching = false;
-    if (tex.stable >= kWatchAfter) {
+    if (tex.stable >= kWatchAfter && watch_budget_.Take(presents_)) {
         watching = WatchPages(tex);
         if (!watching) tex.stable = 0;
     }
@@ -2279,7 +2277,7 @@ void D3D11Backend::RenderUi() {
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
-    if (app::kGame.ui) app::kGame.ui(fps_);
+    if (app::kGame.ui) app::kGame.ui();
     ImGui::Render();
     EndUiTextures(ImGui::GetDrawData());
     ctx_->OMSetRenderTargets(1, bb_rtv_.GetAddressOf(), nullptr);
@@ -2345,14 +2343,6 @@ void D3D11Backend::Present(const uint32_t front[6]) {
     if (texturedumper::Update()) ReleasePackTextures();
     latency::Executed();
 
-    fps_frames_++;
-    auto now = std::chrono::steady_clock::now();
-    double secs = std::chrono::duration<double>(now - fps_start_).count();
-    if (secs >= 0.5) {
-        fps_ = fps_frames_ / secs;
-        fps_frames_ = 0;
-        fps_start_ = now;
-    }
     if (diag::Perf()) LogPerf();
     ApplySettings();
 }

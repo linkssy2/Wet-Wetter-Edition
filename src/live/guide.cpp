@@ -61,7 +61,7 @@ void Window(void*) {
     LOGR("RexLiveless Guide installed (F10), local profile active");
 }
 
-void Draw(double) {
+void Draw() {
     if (installed) ui.Draw();
 }
 

@@ -23,6 +23,7 @@
 #include "kernel/kernel.h"
 #include "pc.h"
 #include "settings.h"
+#include "outfits.h"
 #include "prompts.h"
 #include "scene_position.h"
 #include "scene_samples.h"
@@ -34,6 +35,7 @@ namespace wet {
 int PrepareGameShaders(const std::filesystem::path& assets);
 void WarmGameShaders(const std::filesystem::path& assets);
 void InstallVertexEdits();
+void PrepareIntroShaders(PPCContext&);
 }
 
 namespace {
@@ -76,6 +78,7 @@ bool FindGame(const std::filesystem::path& folder, app::GameFiles& game) {
                 kernel::MountDiscOverlay("lu0", std::filesystem::absolute("route").string());
 #endif
             kernel::MountDiscOverlay("lu0", (assets / "pc/lu0").string());
+            wet::outfits::Prepare(game.dir);
 #ifdef _WIN32
             wet::WarmGameShaders(assets);
 #else
@@ -144,6 +147,7 @@ void ConfigureIntro() {
 }
 
 void Init() {
+    gpu::g_device_shaders = wet::PrepareIntroShaders;
     wet::view::Install();
     wet::InstallScenePosition();
     wet::InstallVertexEdits();
@@ -228,8 +232,8 @@ const uint8_t* WetPixelConstants(uint64_t shader, const uint8_t* ps) {
     return adjusted;
 }
 
-void Ui(double fps) {
-    wet::live::Draw(fps);
+void Ui() {
+    wet::live::Draw();
     if (wet::live::IsOpen()) wet::pc::Reset();
     wet::pc::Frame();
 }

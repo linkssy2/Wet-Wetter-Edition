@@ -30,6 +30,7 @@
 
 #include "app/app.h"
 #include "app/storage.h"
+#include "core/diag.h"
 #include "core/log.h"
 #include "gpu/compiler.h"
 
@@ -487,7 +488,7 @@ void Load(uint64_t key, const fs::path& path, uint32_t revision) {
 // the settings into g.set; false when none changed
 bool LatchSettings() {
     const app::Settings& s = app::Get();
-    Latched now{s.custom_textures, s.dump_textures, s.texture_dump_format};
+    Latched now{s.custom_textures, s.dump_textures && !diag::kShipping, s.texture_dump_format};
     if (now == g.set) return false;
     g.set = now;
     fs::path root = app::StorageDir() / "textures";

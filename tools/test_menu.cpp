@@ -108,11 +108,14 @@ void padActivity() {
     assert(activity.Poll(pad));
 }
 
+std::string readSettings(const std::filesystem::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    assert(in);
+    return std::string(std::istreambuf_iterator<char>(in), {});
+}
+
 void recovery(const std::filesystem::path& file, bool wait) {
-    auto contents = [&] {
-        std::ifstream in(file, std::ios::binary);
-        return std::string(std::istreambuf_iterator<char>(in), {});
-    };
+    auto contents = [&] { return readSettings(file); };
     const auto before = contents();
     const auto original = app::Get().display_mode;
     choose(0); choose(3); choose(3); SettingsBack(); choose(4);
@@ -234,11 +237,39 @@ void controllerOptions() {
     std::puts("PASS controller page, stock layout, button swaps, TOML and defaults");
 }
 
+void outfitOptions(const std::filesystem::path& file) {
+    assert(call("outfit") == 0);
+    for (int index : {1, 2, 3, 0}) {
+        assert(call("setOutfit", index) == index);
+        assert(call("setOutfit", -1) == index && call("setOutfit", 4) == index);
+        for (auto opt : app::kGame.options)
+            if (opt.key == std::string_view("outfit")) *opt.value = (index + 1) % 4;
+        app::Load();
+        InitSettings();
+        assert(Outfit() == unsigned(index) && call("outfit") == index);
+    }
+    const auto before = readSettings(file);
+    auto reader = CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    assert(reader != INVALID_HANDLE_VALUE);
+    assert(call("setOutfit", 2) == 0 && Outfit() == 0 && readSettings(file) == before);
+    CloseHandle(reader);
+    assert(call("setOutfit", 2) == 2 && readSettings(file) != before);
+    for (auto value : {"4", "4294967295", "-1"}) {
+        std::ofstream(file) << "outfit = " << value << '\n';
+        app::Load();
+        InitSettings();
+        assert(Outfit() == 0 && call("outfit") == 0);
+    }
+    std::filesystem::remove(file);
+    std::puts("PASS all four outfits, invalid selections and TOML, locked save rollback and retry");
+}
+
 int main(int argc, char** argv) {
     padActivity();
     const auto file = app::ExeDir() / app::kGame.settings;
     if (std::filesystem::exists(file)) return 2;
     InitSettings();
+    outfitOptions(file);
     call("init");
     page("OPTIONS", 4, -1);
     choose(2);

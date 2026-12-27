@@ -237,16 +237,18 @@ uint64_t KeyOf(const std::string& hlsl, const wchar_t* profile) {
 
 uint64_t CheckOf(const std::string& hlsl) { return Hash64(hlsl.data(), hlsl.size(), kCheckSeed); }
 
-bool ReadAll(CacheFile h, std::vector<uint8_t>& out) {
+bool ReadAll(CacheFile h, std::vector<uint8_t>& out, size_t spare = 0) {
 #ifdef _WIN32
     LARGE_INTEGER size{};
     if (!GetFileSizeEx(h, &size) || uint64_t(size.QuadPart) > kMaxShaderFile) return false;
+    if (spare && size.QuadPart) out.reserve(size_t(size.QuadPart) + spare);
     out.resize(size_t(size.QuadPart));
     DWORD read = 0;
     return out.empty() || (ReadFile(h, out.data(), DWORD(out.size()), &read, nullptr) && read == out.size());
 #else
     struct stat st{};
     if (fstat(h, &st) || st.st_size < 0 || uint64_t(st.st_size) > kMaxShaderFile) return false;
+    if (spare && st.st_size) out.reserve(size_t(st.st_size) + spare);
     out.resize(size_t(st.st_size));
     for (size_t at = 0; at < out.size();) {
         const ssize_t n = pread(h, out.data() + at, out.size() - at, off_t(at));
@@ -316,7 +318,8 @@ void Open(Shaders& s) {
         return;
     }
 #endif
-    size_t good = ReadAll(s.file, s.data) ? Index(s) : 0;
+    // Leave room for runtime shaders without copying the whole cache on the first miss.
+    size_t good = ReadAll(s.file, s.data, 256 * 1024) ? Index(s) : 0;
     if (good < s.data.size() || !good) {
 #ifdef _WIN32
         LARGE_INTEGER end;

@@ -388,16 +388,21 @@ void CopyTiledDxt(const uint8_t* src, const Level& l, uint32_t bw, uint32_t bh, 
         }
     }
 }
+
+bool TryCopyTiledDxt(const uint8_t* src, const TextureFetch& t, const Level& l, uint32_t bw, uint32_t bh, uint8_t* out) {
+    if (!t.tiled || t.endian != Endian::Swap8In16 || l.x % 8 || bw % 8) return false;
+    if (t.format == TexFormat::k_DXT1) CopyTiledDxt<8>(src, l, bw, bh, out);
+    else if (t.format == TexFormat::k_DXT4_5) CopyTiledDxt<16>(src, l, bw, bh, out);
+    else return false;
+    return true;
+}
 #endif
 
 // the tiling keeps 16 bytes of a row together, up to 8 blocks, so blocks kept as they are copy a run at a time
 void CopyLevel(const uint8_t* src, const TextureFetch& t, const Level& l, const FormatInfo& fi, uint32_t bw,
                uint32_t bh, uint8_t* out, uint32_t row_pitch) {
 #ifdef __SSSE3__
-    if (t.tiled && t.endian == Endian::Swap8In16 && !(l.x % 8) && !(bw % 8)) {
-        if (t.format == TexFormat::k_DXT1) return CopyTiledDxt<8>(src, l, bw, bh, out);
-        if (t.format == TexFormat::k_DXT4_5) return CopyTiledDxt<16>(src, l, bw, bh, out);
-    }
+    if (TryCopyTiledDxt(src, t, l, bw, bh, out)) return;
 #endif
     uint32_t run = bw;
     if (t.tiled) run = l.x % 8 ? 1 : std::min(8u, 16u >> Log2(fi.bytes));
@@ -418,6 +423,18 @@ void CopyLevel(const uint8_t* src, const TextureFetch& t, const Level& l, const 
 }
 
 }  // namespace
+
+bool TryLoadTiledDxt(const uint8_t* guest, const TextureFetch& t, const Level& l, uint32_t row_pitch,
+                     uint32_t rows, uint8_t* out) {
+#ifdef __SSSE3__
+    if (t.dimension != Dimension::D2 || t.depth != 1 || !l.width || !l.height) return false;
+    const uint32_t bw = DivUp(l.width, 4), bh = DivUp(l.height, 4);
+    if (rows != bh || row_pitch != uint64_t(bw) * Info(t.format).bytes) return false;
+    return TryCopyTiledDxt(guest + l.address, t, l, bw, bh, out);
+#else
+    return false;
+#endif
+}
 
 void LoadLevel(const uint8_t* guest, const TextureFetch& t, const Level& l, uint32_t slice, std::vector<uint8_t>& out,
                uint32_t& row_pitch) {

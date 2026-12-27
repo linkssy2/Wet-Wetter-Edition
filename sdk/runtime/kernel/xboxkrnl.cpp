@@ -188,9 +188,9 @@ KERNEL_EXPORT(0x10, ExGetXConfigSetting) {
         if (a[4]) W16(a[4], status == kSuccess ? 4 : 0);
         return status;
     }
-    static std::mutex lock;
-    static std::set<uint32_t> seen;
-    {
+    if (logx::ReportsEnabled()) {
+        static std::mutex lock;
+        static std::set<uint32_t> seen;
         std::lock_guard<std::mutex> guard(lock);
         if (seen.insert(uint32_t(category) << 16 | setting).second)
             LOGR("ExGetXConfigSetting category %u setting %u, %u bytes read as zero", category, setting, size);

@@ -45,7 +45,7 @@ INPUTS = DATA / "pc/shader-inputs.dat"
 MOVIES = {
     "global.lu": "87e29dcfb151d0c3b3d0983e6c868321d37c7bf0e8e31cc412153458d7340b6d",
     "pausemenu.lu": "59c2f83edb0e97a39938437972a65588b859ecdc762c4536649a49a48c0b9ea3",
-    "extracontent.lu": "cb4e0170761e3851d75877c2ff0181c0532d4830ec731503be4ae789d87d656c",
+    "extracontent.lu": "9454201f86f162bfe4955673f390f22b05ee5890fa7e61fa831d38d8d726a059",
     "startmenu.lu": "a8c7bfbb4ee88f7f3dec8b932deff314fbb6bd1348dbe8cd76aebe50d502a997",
 }
 SHADERS = {"shaders.bin": b"DXIL", "shaders_dxbc.bin": b"DXBC", "shaders_spirv.bin": b"SPRV"}

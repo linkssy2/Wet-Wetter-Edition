@@ -197,9 +197,10 @@ uint64_t KeyOf(const std::string& hlsl, const wchar_t* profile) {
 
 uint64_t CheckOf(const std::string& hlsl) { return Hash64(hlsl.data(), hlsl.size(), kCheckSeed); }
 
-bool ReadAll(HANDLE h, std::vector<uint8_t>& out, uint64_t limit = kMaxShaderFile) {
+bool ReadAll(HANDLE h, std::vector<uint8_t>& out, uint64_t limit = kMaxShaderFile, size_t spare = 0) {
     LARGE_INTEGER size{};
     if (!GetFileSizeEx(h, &size) || uint64_t(size.QuadPart) > limit) return false;
+    if (spare && size.QuadPart) out.reserve(size_t(size.QuadPart) + spare);
     out.resize(size_t(size.QuadPart));
     DWORD read = 0;
     return out.empty() || (ReadFile(h, out.data(), DWORD(out.size()), &read, nullptr) && read == out.size());
@@ -257,7 +258,8 @@ void OpenLocal(Shaders& s) {
         LOGE("shader cache: %s cannot be opened (%lu)", path.string().c_str(), GetLastError());
         return;
     }
-    size_t good = ReadAll(s.file, s.data) ? Index(s) : 0;
+    // Leave room for runtime shaders without copying the whole cache on the first miss.
+    size_t good = ReadAll(s.file, s.data, kMaxShaderFile, 256 * 1024) ? Index(s) : 0;
     if (good < s.data.size() || !good) {
         LARGE_INTEGER end;
         end.QuadPart = LONGLONG(good);

@@ -17,14 +17,16 @@ Play **WET** natively on Windows or Linux with mouse aiming, controller support 
 
 **Using RecompLauncher?** Open [Wet: Wetter Edition](https://recomplauncher.com/game/wet-wetter-edition), choose **Easy Setup** and select your ISO or the folder containing `default.xex`. When setup finishes, **Play** starts WET directly. [Launcher settings and save backups](docs/INSTALL.md#recomplauncher)
 
-**Version 0.1.1** fixes a memory leak that could crash long sessions and restores shading at the top and bottom of 16:10 screens. Linux can also load saves copied from Windows.
+**[New in 0.1.2](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.2)** · Choose **Extra Content → Outfits** to change Rubi’s outfit. This update also reduces repeated work during scene loading and checkpoint restarts. Some transitions can still pause briefly.
 
-Download **Wet: Wetter Edition 0.1.1** for your platform. On Windows, extract the entire ZIP into a writable folder. On Linux, [make the AppImage executable](docs/INSTALL.md#linux). The [release page](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.1) also includes the source and SHA-256 checksums.
+**Upgrading from 0.1.1?** [Back up your saves and settings](docs/INSTALL.md#updates) first. Run **Prepare** or **Install** when prompted to rebuild the game code and menus from your disc.
+
+On Windows, extract the entire ZIP into a writable folder. On Linux, [make the AppImage executable](docs/INSTALL.md#linux).
 
 | Platform | Download | First run | Direct play |
 | --- | --- | --- | --- |
-| Windows x64 | [Wet-Wetter-Edition-0.1.1-windows.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-windows.zip) | `WET Launcher.exe` | `Play WET.exe` |
-| Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage) | Open the AppImage | Add `--play` |
+| Windows x64 | [Wet-Wetter-Edition-0.1.2-windows.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.2/Wet-Wetter-Edition-0.1.2-windows.zip) | `WET Launcher.exe` | `Play WET.exe` |
+| Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.2/Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage) | Open the AppImage | Add `--play` |
 
 1. Open the launcher. In **Game files**, select your ISO or `default.xex` from a complete, unmodified extracted disc. On Windows you can also put the ISO in `assets`.
 2. Choose **Install**. Follow the prompts to verify the disc and start installation. Setup compiles the game and prepares shaders. Leave the launcher open until **Play** appears.
@@ -39,6 +41,10 @@ The launchers read title artwork from your own verified media. Before setup they
 
 ## What Wetter Edition adds
 
+### Choose an outfit
+
+Open **Extra Content → Outfits** from the main menu. Choose **Default**, **Tortured**, **Workout** or **Wounded** and confirm. **Equipped** marks the saved choice. Workout and Wounded are reconstructions using the models and textures from your own disc. Outfits change gameplay only. Prerecorded scenes keep their original appearance.
+
 ### Aim, dive and switch devices
 
 Aim with the mouse and fire with left click. Jump with **Space**, slide with **C**, use the sword with **R** and interact with **F**. Move the mouse or use the controller to switch prompts. **Gameplay → Controller** lets you choose Xbox, PlayStation or Switch prompts and swap face buttons. Change bindings under **Options → Keyboard & Mouse**.
@@ -51,7 +57,7 @@ Aim with the mouse and fire with left click. Jump with **Space**, slide with **C
 
 Open **Options → Graphics** from the main menu or while paused. Choose **Apply** to keep changes. Unconfirmed display changes revert after 15 seconds.
 
-- **Rendering** controls resolution scale, MSAA and filtering. Windows supports Direct3D 12, Direct3D 11 and Vulkan. Linux uses Vulkan.
+- **Rendering** controls resolution scale, MSAA and filtering. Fresh installations use native resolution (100% scale) with MSAA off. Windows supports Direct3D 12, Direct3D 11 and Vulkan. Linux uses Vulkan.
 - **View & Effects** lets you choose **Display** for the current aspect ratio, change FOV Scale from 75% to 150% and adjust Reticle Size from 50% to 200%. Health and ammunition move toward the edges on ultrawide displays while aiming stays centered.
 - Turn **Film Grain** off to remove grain, scratches, film flicker and HUD movement during normal gameplay. Press **F2** to toggle the FPS counter and frame-time graph.
 
@@ -74,7 +80,7 @@ Open **Options → Graphics** from the main menu or while paused. Choose **Apply
 - **Windows** users on 0.1 need to [install the new ZIP in a separate folder and restore their saves](docs/INSTALL.md#windows-from-01). The 0.1 launcher cannot detect the new `-windows.zip` filename.
 - **Linux** users on 0.1 need to [move their saves to the AppImage data folder](docs/INSTALL.md#linux-from-01). The old launcher cannot install an AppImage.
 
-The Windows build has been tested in early combat. Linux checks used WSL and software Vulkan. Physical Linux graphics and audio, Proton and full story progression still need testing.
+Windows tests covered early combat. Native Linux and the Windows build under Proton reached Chapter 1 gameplay, pause and resume in WSL2 with software Vulkan. Both had long delays entering the scene. These checks do not measure performance on a physical Linux GPU. Hardware graphics and audio on Linux, Steam Deck and full story progression still need testing.
 
 [Report a problem](https://github.com/linkssy2/Wet-Wetter-Edition/issues) with the chapter, steps to reproduce, operating system, GPU, renderer, resolution and input device. Use [one-run diagnostics](docs/INSTALL.md#diagnostics) to collect a log if needed. Remove personal details before sharing. Keep disc images, installed game files, saves and credentials private.
 

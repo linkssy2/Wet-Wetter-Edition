@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <memory>
 
@@ -94,7 +95,7 @@ void MarkExited(Thread& t, uint32_t code) {
     t.exit_code = code;
     std::lock_guard<std::mutex> lock(DispatchLock());
     SetSignal(t, 1);
-    SignalChanged();
+    Wake(t);
 }
 
 void NameHostThread(const char* name) {
@@ -139,7 +140,7 @@ void Spawn(std::function<void()> fn) {
 }
 
 #ifdef _WIN32
-// guest processor p runs on host physical core p, so busy guest threads never share a core
+// Prefer distinct cores without stranding a synchronous worker on a busy core.
 constexpr size_t kGuestProcessors = 6;
 
 // each physical core's logical processors, in processor group 0
@@ -165,9 +166,12 @@ const std::vector<KAFFINITY>& HostCores() {
 }
 
 void PlaceOnCore(const Thread& t) {
+    HANDLE host = t.host.load();
+    if (!host) return;
     const std::vector<KAFFINITY>& cores = HostCores();
     if (cores.empty()) return;
-    ::SetThreadAffinityMask(static_cast<HANDLE>(t.host), cores[t.processor % cores.size()]);
+    const auto mask = cores[t.processor % cores.size()];
+    if (mask) ::SetThreadIdealProcessor(host, std::countr_zero(mask));
 }
 #endif
 
@@ -304,7 +308,7 @@ void SetProcessor(Thread& t, uint8_t processor) {
     t.processor = processor;
     W8(t.pcr + kPcrProcessor, processor);
 #ifdef _WIN32
-    if (t.host) PlaceOnCore(t);
+    PlaceOnCore(t);
 #endif
 }
 
@@ -325,7 +329,7 @@ bool TryQueueApc(Thread& t, uint32_t routine, uint32_t a1, uint32_t a2, uint32_t
         std::lock_guard<std::mutex> lock(t.apc_lock);
         t.apcs.push_back({routine, a1, a2, a3});
     }
-    SignalChanged();
+    WakeApc(t.kthread);
     return true;
 }
 

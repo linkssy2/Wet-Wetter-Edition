@@ -313,20 +313,75 @@ def hover_handler(row):
              call(get(reg(1), "_parentMenu"), "setButtonFocus", get(reg(1), "idx")) + POP)))
 
 
+def outfit_handlers():
+    # The unused OutfitScreen_mc has empty preview frames and no Back button.
+    # Keep CExtraScreen's artwork, prompts, native CMenu and active pointer.
+    screen, index, equipped = reg(1), reg(3), reg(4)
+    menu = get(screen, "menu_mc")
+    title = get(menu, "title_txt")
+    rows = get(menu, "buttons")
+    active = get(screen, "wetOutfits")
+    last = get(screen, "wetLast")
+    done = long(0x96, b"\x03") + b"\x3e"
+
+    # Preserve the localized captions and signed-out Achievements state.
+    enter = store(4, host("outfit")) + assign(screen, "wetOutfits", 1)
+    enter += assign(screen, "wetTitle", get(title, "text"))
+    enter += assign(title, "text", call(screen, "getString", "$$FrontEndMenu_outfits"))
+    enter += assign(screen, "wetDisabled", get(rows, 2, "btnDisabled"))
+    enter += assign(screen, "wetLast", get(rows, 4)) + assign(last, "_visible", 0)
+    enter += assign(rows, "length", 4)
+    leave = assign(screen, "wetOutfits", 0) + assign(title, "text", get(screen, "wetTitle"))
+    leave += assign(rows, 4, last) + assign(last, "_visible", 1)
+    leave += assign(get(rows, 2), "btnDisabled", get(screen, "wetDisabled"))
+    paint = b""
+    # Match the dormant outfit IDs in COutfitScreen, including the row that
+    # was disabled in the prototype. Only accept changes on explicit select.
+    for i, name in enumerate(("DEFAULT", "TORTURED", "WORKOUT", "WOUNDED")):
+        row = get(rows, i)
+        field = get(row, "caption_txt")
+        enter += assign(row, "wetLabel", get(field, "text"))
+        leave += assign(field, "text", get(row, "wetLabel"))
+        paint += assign(field, "text", name)
+        paint += when(equipped + push(i) + EQ, assign(field, "text", name + " - EQUIPPED"))
+        paint += call(row, "enable", "init") + POP
+    change = when(active, store(4, host("setOutfit", index)))
+    change += when(active + NOT, enter) + paint
+    change += call(menu, "setButtonFocus", equipped) + POP
+    change += call(screen, "playSound", "menu_select") + POP + done
+    leave += call(menu, "setButtonFocus", 4) + POP + done
+    return when(active + index + push(4) + EQ + b"\x11", change), when(active, leave)
+
+
 def patch_extra(body):
-    # CExtraScreen.onMenuButtonAdded receives the button in r2. Install
-    # hover before the stock Achievements check and leave onRelease alone.
     tag = 0x7EC4C
     start = tag + 8
-    guard, entry = start + 0x39E, start + 0x64F
+    code = body[start:start + 0xAAB]
     if (struct.unpack_from("<HI", body, tag) != (59 << 6 | 63, 0xAAD) or
-            body[guard:guard + 5] != b"\x9d\x02\x00\x06\x07" or
-            body[entry - 2:entry + 5] != u16(0x63) + reg(3)):
+            code[0x39E:0x3A3] != b"\x9d\x02\x00\x06\x07" or
+            code[0x4B5:0x4C6] != bytes.fromhex("96 0d 00 08 0f 08 1c 08 10 08 11 07 04 00 00 00 42") or
+            code[0x64D:0x654] != u16(0x63) + reg(3) or
+            code[0x763:0x768] != bytes.fromhex("9d 02 00 4f 02") or
+            code[0xA27:0xA2C] != bytes.fromhex("99 02 00 59 00")):
         raise ValueError("Unexpected WET Extra Content class")
-    hover = hover_handler(reg(2))
-    for pos, fmt in ((tag + 2, "<I"), (guard + 3, "<H"), (entry - 2, "<H")):
-        struct.pack_into(fmt, body, pos, struct.unpack_from(fmt, body, pos)[0] + len(hover))
-    body[entry:entry] = hover
+    # InitArray pops captions in reverse. Push Outfits first to append row
+    # five after Credits and center the taller list in the Xbox branch.
+    code[0x4C1] = 5
+    code[0x4DC] = 57
+    select, back = outfit_handlers()
+    # Rebase enclosing functions and branches across each insertion. Back
+    # enters the new handler only after the game's B/BACK/CIRCLE test.
+    for pos, patch, fields in (
+            (0xA2C, back, (0x9E0, 0x9F7, 0xA2A)),
+            (0x768, select, (0x74F, 0x766)),
+            (0x64F, hover_handler(reg(2)), (0x64D,)),
+            (0x4B5, push("$$FrontEndMenu_outfits"), (0x40C, 0x4B3))):
+        for field in (*fields, 0x3A1):
+            length, = struct.unpack_from("<H", code, field)
+            struct.pack_into("<H", code, field, length + len(patch))
+        code[pos:pos] = patch
+    body[start:start + 0xAAB] = code
+    struct.pack_into("<I", body, tag + 2, len(code) + 2)
     # A smaller deflate buffer keeps the movie within its original record.
     obj = zlib.compressobj(9, memLevel=7)
     packed = obj.compress(body[8:] + bytes((8 - len(body)) % 1024)) + obj.flush()

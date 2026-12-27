@@ -5,7 +5,7 @@ namespace input { struct Pad; }
 
 namespace wet::live {
 void Window(void*);
-void Draw(double);
+void Draw();
 void Pad(int port, input::Pad& pad);
 bool Message(uint32_t msg, uintptr_t key);
 bool IsOpen();

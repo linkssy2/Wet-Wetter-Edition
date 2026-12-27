@@ -161,8 +161,10 @@ void Motion(int dx, int dy) {
 
 // Called once by each backend's presentation UI, independent of guest updates.
 void Frame() {
+    const bool active = ShowFps() && InGame() && !wet::live::IsOpen();
+    // Only the presentation thread updates recording. Reset once when the HUD closes.
+    if (!active && !timing.Recording()) return;
     const auto now = FrameTiming::Clock::now();
-    const bool active = InGame() && ShowFps() && !wet::live::IsOpen();
     std::lock_guard lock(timingLock);
     timing.Sample(now, active);
     if (!logx::ReportsEnabled()) return;

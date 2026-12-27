@@ -13,6 +13,7 @@ uint32_t ReticlePercent();
 uint32_t AspectMode(); // 16:9, display, 21:9, 32:9
 uint32_t ChestMotion();
 uint32_t ButtMotion();
+uint32_t Outfit();
 bool InteractableRagdolls();
 bool ForeverRagdolls();
 void ToggleFps();

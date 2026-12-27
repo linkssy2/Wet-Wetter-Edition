@@ -245,8 +245,8 @@ namespace {
 // the game window's monitor's refresh rate, read again each second (a mode change, a move to another monitor); 0
 // when unreadable
 uint32_t RefreshRate() {
-    static uint32_t rate = 0;
-    static ULONGLONG next = 0;
+    thread_local uint32_t rate = 0;
+    thread_local ULONGLONG next = 0;
     if (ULONGLONG now = GetTickCount64(); now >= next) {
         next = now + 1000;
         MONITORINFOEXW mi{};
@@ -265,7 +265,7 @@ uint32_t RefreshRate() {
 
 void Pace() {
     using clock = std::chrono::steady_clock;
-    static clock::time_point next = clock::now();
+    thread_local clock::time_point next = clock::now();
     uint32_t cap = Get().fps_cap;
     if (cap == kFpsCapRefresh) cap = RefreshRate();
     auto now = clock::now();

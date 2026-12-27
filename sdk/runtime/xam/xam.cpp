@@ -134,6 +134,7 @@ XAM_EXPORT(0x1EC, XamFree) {
 namespace {
 
 void ReportMessage(uint32_t app, uint32_t message) {
+    if (!logx::ReportsEnabled()) return;
     static std::mutex lock;
     static std::set<uint64_t> seen;
     std::lock_guard<std::mutex> guard(lock);

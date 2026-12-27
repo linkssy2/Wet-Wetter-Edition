@@ -60,6 +60,9 @@ struct Controls {
     bool operator==(const Controls&) const = default;
 };
 Controls saved, edit;
+// Extra Content saves immediately, outside the Options preview and reset flow.
+uint32_t savedOutfit{};
+std::atomic<uint32_t> equipped{};
 std::atomic<ControllerLayout> controller{};
 std::atomic<uint32_t> bindings[defaults.size()]{};
 std::atomic<bool> showFps, open;
@@ -616,6 +619,7 @@ std::vector<app::Option> Options() {
         {"show_fps", &saved.fps, nullptr}, {"film_grain", &saved.grain, nullptr},
         {"fov_percent", nullptr, &saved.fov}, {"aspect_ratio", nullptr, &saved.aspect},
         {"reticle_percent", nullptr, &saved.reticle},
+        {"outfit", nullptr, &savedOutfit},
         {"chest_motion", nullptr, &saved.chest}, {"butt_motion", nullptr, &saved.butt},
         {"interactable_ragdolls", &saved.interactableRagdolls, nullptr},
         {"forever_ragdolls", &saved.foreverRagdolls, nullptr},
@@ -645,6 +649,8 @@ void SaveSettings(void* table) {
 }
 
 void InitSettings() {
+    if (savedOutfit > 3) savedOutfit = 0;
+    equipped = savedOutfit;
     saved.fov = (std::clamp(saved.fov, minFov, maxFov) + viewStep / 2) / viewStep * viewStep;
     saved.reticle = (std::clamp(saved.reticle, minReticle, maxReticle) + viewStep / 2) / viewStep * viewStep;
     if (saved.aspect >= std::size(aspects)) saved.aspect = 0;
@@ -701,6 +707,7 @@ uint32_t ReticlePercent() { return reticlePercent; }
 uint32_t AspectMode() { return aspectMode; }
 uint32_t ChestMotion() { return chestMotion; }
 uint32_t ButtMotion() { return buttMotion; }
+uint32_t Outfit() { return equipped; }
 bool InteractableRagdolls() { return interactableRagdolls; }
 bool ForeverRagdolls() { return foreverRagdolls; }
 void ToggleFps() {
@@ -756,7 +763,16 @@ void SettingsUpdate() {
 wet::MenuResult wet::ExternalCall(std::string_view op, int row, double value) {
     using namespace wet::pc;
     if (op == "filmGrain") return double(FilmGrain());
+    if (op == "outfit") return double(Outfit());
     std::lock_guard lock(guard);
+    if (op == "setOutfit") {
+        if (row >= 0 && row < 4 && uint32_t(row) != savedOutfit && page == Stock) {
+            savedOutfit = uint32_t(row);
+            if (app::Save()) equipped = savedOutfit;
+            else savedOutfit = Outfit();
+        }
+        return double(Outfit());
+    }
     if (op == "init") {
         if (page != Stock) Cancel();
         repaint = 1;

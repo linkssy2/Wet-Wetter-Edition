@@ -1,4 +1,5 @@
 #include "secondary_motion.h"
+#include "outfits.h"
 #include "gpu/backend.h"
 #include "gpu/compiler.h"
 #include "settings.h"
@@ -143,30 +144,50 @@ void Deform(uint8_t* vertex, bool shadow, bool hip, const Pair& offsets) {
 }
 
 // Renderer
+using outfits::Section;
 struct Mesh {
+    Section section;
     uint32_t size, stride, indices, bones, paletteSlot;
     uint64_t hash, shader;
 };
 
-// The four original revision-3 streams from dynamics.lu. Only touch a
-// complete match. Other characters share both shaders and declarations.
+// The car-hopping and skydiving models reorder some vertices and strips,
+// but their local joint lists match the ordinary gameplay model exactly.
 constexpr Mesh meshes[] = {
-    {66060, 60,  2144, 17, 8, 0x9eb243791a176f2dull, 0x3a0d9641a30bee8cull}, // torso
-    {92848, 56,  3588, 52, 7, 0xa5410822991b14c8ull, 0x613f565e0ffa4618ull}, // arms and shirt
-    {81256, 56,  2920, 15, 7, 0x38b071d3b4800fbeull, 0x613f565e0ffa4618ull}, // trousers
-    {64224, 24, 10704, 33, 3, 0xf4c7a7fc5eee2d75ull, 0xc5f1386eba62a48aull}, // shadow volume
+    {Section::Jacket,   66060, 60,  2144, 17, 8, 0x9eb243791a176f2dull, 0x3a0d9641a30bee8cull},
+    {Section::Shirt,    92848, 56,  3588, 52, 7, 0xa5410822991b14c8ull, 0x613f565e0ffa4618ull},
+    {Section::Trousers, 81256, 56,  2920, 15, 7, 0x38b071d3b4800fbeull, 0x613f565e0ffa4618ull},
+    {Section::Shadow,   64224, 24, 10704, 33, 3, 0xf4c7a7fc5eee2d75ull, 0xc5f1386eba62a48aull},
+    {Section::Face,     54040, 56,  2406, 35, 7, 0xdb35ddd4f16ae3e4ull, 0x613f565e0ffa4618ull},
+    {Section::Jacket,   66060, 60,  2144, 17, 8, 0x4c4d4b0c5920d991ull, 0x3a0d9641a30bee8cull},
+    {Section::Jacket,   66060, 60,  2143, 17, 8, 0x6944c9db82dc7f5cull, 0x3a0d9641a30bee8cull},
+    {Section::Shirt,    92848, 56,  3600, 52, 7, 0xf7634a8844354717ull, 0x613f565e0ffa4618ull},
 };
 
-const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64_t frame) {
+Region<false> chest;
+Region<true> hip;
+
+const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64_t frame,
+                             unsigned outfit, Section& section) {
     const auto count = s.vs->info.fetches.size();
     if (count < 6 || count > 32 || !s.consts) return nullptr;
     const auto& v = a.streams[0];
+    if (!v.data || v.first || v.endian != 2) return nullptr;
     const Mesh* mesh = nullptr;
-    for (auto& m : meshes)
-        if (m.size == v.size && m.indices == a.count && m.stride == v.fetch.stride) mesh = &m;
-    if (!mesh || s.vs->hash != mesh->shader || !v.data || v.first || v.endian != 2 || count <= mesh->paletteSlot)
-        return nullptr;
-    const bool shadow = mesh == meshes + 3, legs = mesh == meshes + 2;
+    uint64_t hash = 0;
+    for (auto& m : meshes) {
+        if (m.size != v.size || m.indices != a.count || m.stride != v.fetch.stride ||
+            m.shader != s.vs->hash || count <= m.paletteSlot || (m.section == Section::Face && !outfit)) continue;
+        if (!hash) hash = gpu::Hash64(v.data, v.size);
+        if (hash == m.hash) {
+            mesh = &m;
+            break;
+        }
+    }
+    if (!mesh) return nullptr;
+    section = mesh->section;
+    if (section == Section::Face) return nullptr;
+    const bool shadow = section == Section::Shadow, legs = section == Section::Trousers;
     // Keep every pass of one pose at the same strength, including its shadow.
     static uint64_t sampleFrame = UINT64_MAX;
     static uint32_t chestPercent, buttPercent;
@@ -176,7 +197,6 @@ const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64
         sampleFrame = frame;
     }
     if (shadow ? !chestPercent && !buttPercent : !(legs ? buttPercent : chestPercent)) return nullptr;
-    if (gpu::Hash64(v.data, v.size) != mesh->hash) return nullptr;
     const auto& bank = a.streams[mesh->paletteSlot];
     if (!bank.data || bank.first || bank.endian != 2 || bank.fetch.stride != 16 ||
         bank.fetch.address || bank.fetch.format != 0xE6 || bank.size != mesh->bones * 48 * 3) return nullptr;
@@ -186,8 +206,6 @@ const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64
     const auto* palette = bank.data + uint32_t(row) * 16;
     using Clock = std::chrono::steady_clock;
     const double now = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
-    static Region<false> chest;
-    static Region<true> hip;
     if (!legs) chest.Update(frame, now, palette, shadow, chestPercent);
     if (legs || shadow) hip.Update(frame, now, palette, shadow, buttPercent);
 
@@ -266,12 +284,36 @@ const gpu::StreamFetch* Reticle(const gpu::State& s, const gpu::DrawArgs& a) {
     return streams;
 }
 } // namespace
+
+void ApplyMotion(std::span<uint8_t> vertices, uint64_t frame) {
+    // All three materials share the same bind-space field, including seams.
+    const bool upper = chest.last == frame && pc::ChestMotion();
+    const bool lower = hip.last == frame && pc::ButtMotion();
+    if (!upper && !lower) return;
+    for (size_t i = 0; i < vertices.size(); i += 56) {
+        auto* p = vertices.data() + i;
+        const bool low = Read(p + 20) < 1.15f;
+        if (low ? lower : upper) Deform(p, false, low, low ? hip.offsets : chest.offsets);
+    }
+}
 } // namespace wet::secondary
 
 namespace wet {
 void InstallVertexEdits() {
-    gpu::g_vertex_streams = [](const gpu::State& s, const gpu::DrawArgs& a, uint64_t frame) {
-        return a.count == 4 ? secondary::Reticle(s, a) : secondary::Body(s, a, frame);
+    gpu::g_edit_draw = [](const gpu::State& s, const gpu::DrawArgs& a, uint64_t frame,
+                          std::span<const gpu::DrawPart>& parts) {
+        // Sample the original animation even when an outfit replaces its draws.
+        auto section = outfits::Section::Other;
+        const auto outfit = pc::Outfit();
+        auto* streams = a.count == 4 ? secondary::Reticle(s, a) : secondary::Body(s, a, frame, outfit, section);
+        if (outfit && section != outfits::Section::Other &&
+            outfits::Replace(section, outfit, s, a, frame, parts)) return true;
+        if (!streams) return false;
+        static thread_local gpu::DrawPart part;
+        part = {a, s.fetch};
+        part.args.streams = streams;
+        parts = {&part, 1};
+        return true;
     };
 }
 }

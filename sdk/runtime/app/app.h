@@ -160,7 +160,7 @@ struct GameInfo {
     void (*window)(void* hwnd);    // the game window is up, before boot
     // window thread, each message after ImGui's; true returns result instead of the host's handling
     bool (*message)(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
-    void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
+    void (*ui)();                  // each frame inside the ImGui frame, UiLock held
     void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
     void (*rumble)(int port, uint16_t& left, uint16_t& right);
     bool (*talk_key)();            // any thread: the game's push to talk key is held

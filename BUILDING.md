@@ -1,6 +1,8 @@
-# Building Wet: Wetter Edition 0.1.1
+# Building Wet: Wetter Edition 0.1.2
 
-Players can use the Windows ZIP or Linux AppImage. Developers should use [the 0.1.1 source package](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-Source-0.1.1.zip) for the revised packaging scripts. Developers need the [local source dependencies](third_party/SOURCE_REQUIRED.md) and their own supported disc. The source tree contains no installed media, translated game code, player profiles or compiled shader caches.
+Use the 0.1.2 source tree, the [local source dependencies](third_party/SOURCE_REQUIRED.md) and your own supported disc. The source tree contains no installed media, translated game code, player profiles or compiled shader caches.
+
+Build the host, compiler kit and menu tools from the same revision. The 0.1.2 host needs a freshly compiled game module and an updated Extra Content menu. Test a fresh installation and an upgrade from 0.1.1 with separate copies of your data.
 
 ## Windows
 
@@ -34,13 +36,13 @@ Use fresh output directories. The tarball and SHA-256 sidecars are private build
 ```sh
 work=out/linux-intermediate
 dist=out/linux-appimage
-archive="$work/Wet-Wetter-Edition-0.1.1.tar.gz"
+archive="$work/Wet-Wetter-Edition-0.1.2.tar.gz"
 python3 -I -B tools/package_linux.py --output "$work"
 python3 -I -B tools/package_appimage.py --archive "$archive" --output "$dist"
 python3 -I -B tools/package_appimage.py --archive "$archive" --output "$dist" --verify
 ```
 
-Stage only the verified `.AppImage`, the Windows ZIP and the source ZIP. Put the three SHA-256 digests in the release notes. Name the Windows download `Wet-Wetter-Edition-0.1.1-windows.zip` and keep its internal root folder `Wet-Wetter-Edition-0.1.1`. The 0.1.1 updater recognizes the lowercase `-windows.zip` suffix. When changing versions, update the AppImage name in both commands in `recomplauncher.json`.
+Stage only the verified `.AppImage`, the Windows ZIP and `Wet-Wetter-Edition-Source-0.1.2.zip`. Record the three SHA-256 digests. Name the Windows archive `Wet-Wetter-Edition-0.1.2-windows.zip` and keep its internal root folder `Wet-Wetter-Edition-0.1.2`. The 0.1.1 updater recognizes the lowercase `-windows.zip` suffix. When changing versions, update `tools/release/release.json` and the AppImage name in both commands in `recomplauncher.json`.
 
 ## Offline checks
 

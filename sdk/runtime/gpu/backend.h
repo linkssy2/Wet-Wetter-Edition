@@ -8,6 +8,7 @@
 #include <cstring>
 #include <functional>
 #include <memory>
+#include <span>
 #include <string>
 
 #include "app/app.h"
@@ -16,9 +17,13 @@
 
 namespace gpu {
 
-// Optional per-title vertex edits. A returned stream table is copied immediately
-// into the recorded draw, including its bytes. Never fence a temporary buffer.
-inline const StreamFetch* (*g_vertex_streams)(const State&, const DrawArgs&, uint64_t frame) = nullptr;
+// A title can replace a mesh with zero or more material groups. Record each
+// group immediately, before any temporary streams or fetches are reused.
+struct DrawPart {
+    DrawArgs args;
+    const uint8_t* fetch;
+};
+inline bool (*g_edit_draw)(const State&, const DrawArgs&, uint64_t frame, std::span<const DrawPart>&) = nullptr;
 
 inline Canvas (*g_draw_canvas)(const State&, float aspect) = nullptr;
 
@@ -63,6 +68,26 @@ const uint8_t* PixelConstants(const State& s, Lookup lookup) {
 }
 
 constexpr uint32_t kQuerySlots = 4096;  // occlusion query numbers wrap at this
+
+// Hundreds of textures loaded together can become stable on the same frame.
+// Limit page protection and the mandatory fresh hashes per present. Deferred
+// textures keep using the normal byte checks until admitted.
+class TextureWatchBudget {
+public:
+    bool Take(uint64_t present) {
+        if (present != present_) {
+            present_ = present;
+            used_ = 0;
+        }
+        if (used_ >= 12) return false;
+        ++used_;
+        return true;
+    }
+
+private:
+    uint64_t present_ = 0;
+    unsigned used_ = 0;
+};
 
 // Only the host allocation changes. EDRAM addressing and span clears still
 // use the sample count the guest assigned to this surface.

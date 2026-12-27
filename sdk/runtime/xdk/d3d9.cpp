@@ -26,6 +26,7 @@
 
 #include "app/app.h"
 #include "gpu/backend.h"
+#include "gpu/compiler.h"
 #include "kernel/memory.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
@@ -1553,7 +1554,7 @@ HLE_FUNC(D3DDevice_Swap) {
             Backend()->Present(front);
         }
     }
-    app::Pace();
+    if (!a[1]) app::Pace();
     return 0;
 }
 
@@ -1821,6 +1822,7 @@ PPC_FUNC(GUEST(D3D_InterruptHandler)) {
 HLE_FUNC(D3D_CreateHardwareThreads) {
     uint32_t flags = a[0] + XDK_Device_CreateFlags;
     W32(flags, R32(flags) | XDK_Device_NoHardwareThreads);
+    if (gpu::g_device_shaders) gpu::g_device_shaders(ctx);
     return 1;
 }
 #endif

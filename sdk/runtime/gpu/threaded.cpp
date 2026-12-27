@@ -116,6 +116,7 @@ const uint8_t* Bank(const State& s, uint32_t b) {
 // the banks of a State in one place, as each side of the queue last saw them
 class Banks {
 public:
+    void InvalidateRegs() { last_ = nullptr; }
     // the title's side: s's blocks that differ from the last recorded, kept as the new last; of the float constants
     // and fetch constants only the blocks in consts (a bit each, vertex then pixel) and fetches, as the renderer reads
     // only what the shaders read
@@ -350,7 +351,7 @@ public:
     bool Init(uint32_t width, uint32_t height) override {
         width_ = width;
         height_ = height;
-        LogSupport();
+        if (logx::ReportsEnabled()) LogSupport();
         if (!Start(renderer_) && !StartOther(renderer_, renderer_)) return false;
         thread_ = std::thread([this] {
             kernel::UseHostCores();
@@ -362,6 +363,24 @@ public:
 
     void Draw(const State& s, const DrawArgs& a) override {
         if (!s.vs) return;
+        std::span<const DrawPart> parts;
+        if (g_edit_draw && a.streams && g_edit_draw(s, a, queued_presents_, parts)) {
+            // A skipped mesh may have been the only draw to flag a register change.
+            recorded_banks_.InvalidateRegs();
+            for (const auto& part : parts) {
+                auto edited = s;
+                edited.fetch = part.fetch;
+                edited.changed_regs[0] = s.kept_regs[0];
+                edited.changed_regs[1] = s.kept_regs[1];
+                auto args = part.args;
+                args.fenced = false;
+                RecordDraw(edited, args);
+            }
+            return;
+        }
+        RecordDraw(s, a);
+    }
+    void RecordDraw(const State& s, const DrawArgs& a) {
         std::unique_ptr<Command> c = New(Op::Draw);
         const ShaderInfo& vs = inner_->Info(s.vs);
         uint64_t consts[4] = {vs.constants[0], vs.constants[1]};
@@ -376,15 +395,7 @@ public:
         recorded_banks_.Record(s, *c, consts, fetches);
         if (app::kGame.present_aspect && !queued_aspect_) queued_aspect_ = app::kGame.present_aspect();
         if (g_draw_canvas) c->state.canvas = g_draw_canvas(s, queued_aspect_);
-        const auto* streams = g_vertex_streams && a.streams ? g_vertex_streams(s, a, queued_presents_) : nullptr;
-        if (streams) {
-            auto edited = a;
-            edited.streams = streams;
-            edited.fenced = false;
-            CopyDraw(edited, vs.fetches.size(), vs.fetch_anywhere, *c);
-        } else {
-            CopyDraw(a, vs.fetches.size(), vs.fetch_anywhere, *c);
-        }
+        CopyDraw(a, vs.fetches.size(), vs.fetch_anywhere, *c);
         Push(std::move(c));
     }
     void Clear(const State& s, uint32_t flags, const float color[4], float z, uint32_t stencil,
@@ -656,6 +667,9 @@ private:
             case Op::Copy: inner_->Copy(c.copy); break;
             case Op::Present:
                 inner_->frame_aspect = c.aspect;
+                // Pace completed work. The title can prepare the next frame
+                // during the wait, still bounded by the one-frame queue.
+                app::Pace();
                 inner_->Present(c.front);
                 break;
             case Op::BeginQuery: inner_->BeginQuery(c.query); break;

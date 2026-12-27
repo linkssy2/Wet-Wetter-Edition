@@ -12,13 +12,14 @@ struct Waiter {
     const std::vector<ObjectRef>& objects;
     bool all;
     uint32_t owner;
-    uint32_t pulse = kPending;
+    bool alertable;
+    uint32_t result = kPending;
 };
 
 namespace {
 
 std::mutex g_dispatch;
-std::vector<Waiter*> g_waiters;  // every blocked Wait, for SignalChanged
+std::vector<Waiter*> g_waiters;  // blocked waits that can receive a user APC
 
 std::mutex g_ptr_lock;
 struct PtrEntry {
@@ -74,12 +75,14 @@ std::unordered_map<std::string, std::weak_ptr<Object>> g_names;
 }  // namespace
 
 std::mutex& DispatchLock() { return g_dispatch; }
-void SignalChanged() {
-    for (Waiter* w : g_waiters) w->cv.notify_one();
+void WakeApc(uint32_t owner) {
+    for (Waiter* w : g_waiters) {
+        if (w->owner == owner) w->cv.notify_one();
+    }
 }
 
 // only the threads blocked on this object; waking every waiter on each signal kept file reader threads busy
-static void Wake(Object& o) {
+void Wake(Object& o) {
     for (Waiter* w : o.waiters) w->cv.notify_one();
 }
 
@@ -91,7 +94,7 @@ struct Queued {
         for (auto& o : w.objects) {
             if (o) o->waiters.push_back(&w);
         }
-        g_waiters.push_back(&w);
+        if (w.alertable) g_waiters.push_back(&w);
         on = true;
     }
     void Remove() {
@@ -99,7 +102,7 @@ struct Queued {
         for (auto& o : w.objects) {
             if (o) std::erase(o->waiters, &w);
         }
-        std::erase(g_waiters, &w);
+        if (w.alertable) std::erase(g_waiters, &w);
         on = false;
     }
     ~Queued() { Remove(); }
@@ -305,6 +308,17 @@ static uint32_t TryWait(Waiter& w) {
     return kPending;
 }
 
+// Reserve each released permit under the dispatcher lock. Two quick posts
+// must wake two eligible workers even if the first hasn't run yet.
+static void CompleteWaits(Object& o) {
+    for (auto* w : o.waiters) {
+        if (o.signal <= 0) break;
+        if (w->result != kPending) continue;
+        w->result = TryWait(*w);
+        if (w->result != kPending) w->cv.notify_one();
+    }
+}
+
 static uint32_t WaitFor(const std::vector<ObjectRef>& objs, bool wait_all, int64_t timeout, bool alertable) {
     using namespace std::chrono;
     Thread* self = Current();
@@ -312,9 +326,9 @@ static uint32_t WaitFor(const std::vector<ObjectRef>& objs, bool wait_all, int64
     bool infinite = timeout == INT64_MAX;
     int64_t deadline = infinite ? 0 : ToDeadline(timeout);
     std::unique_lock<std::mutex> lock(g_dispatch);
-    Queued queued{{{}, objs, wait_all, me}};
+    Queued queued{{{}, objs, wait_all, me, alertable && self}};
     for (;;) {
-        if (queued.w.pulse != kPending) return queued.w.pulse;
+        if (queued.w.result != kPending) return queued.w.result;
         if (auto result = TryWait(queued.w); result != kPending) return result;
         if (alertable && self) {
             bool pending;
@@ -333,11 +347,10 @@ static uint32_t WaitFor(const std::vector<ObjectRef>& objs, bool wait_all, int64
             int64_t now = duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
             if (now >= deadline) return kTimeout;
             if (!queued.on) queued.Add();
-            // bounded so alertable waits notice new APCs
-            queued.w.cv.wait_for(lock, nanoseconds(std::min<int64_t>(deadline - now, 50000000)));
+            queued.w.cv.wait_for(lock, nanoseconds(deadline - now));
         } else {
             if (!queued.on) queued.Add();
-            queued.w.cv.wait_for(lock, milliseconds(50));
+            queued.w.cv.wait(lock);
         }
     }
 }
@@ -361,12 +374,8 @@ int32_t PulseEvent(Object& o) {
     std::lock_guard lock(g_dispatch);
     int32_t previous = o.signal;
     SetSignal(o, 1);
-    Wake(o);
     // Complete eligible waits before clearing the signal. New arrivals must miss this pulse.
-    for (auto* w : o.waiters) {
-        if (!o.signal) break;
-        if (w->pulse == kPending) w->pulse = TryWait(*w);
-    }
+    CompleteWaits(o);
     SetSignal(o, 0);
     return previous;
 }
@@ -381,13 +390,17 @@ int32_t ResetEvent(Object& o) {
 int32_t ReleaseSemaphore(Object& o, int32_t count, uint32_t& status) {
     std::lock_guard<std::mutex> lock(g_dispatch);
     int32_t old = o.signal;
-    if (o.limit && old + count > o.limit) {
+    if (count <= 0) {
+        status = kInvalidParameter;
+        return old;
+    }
+    if (int64_t(old) + count > (o.limit ? o.limit : INT32_MAX)) {
         status = kSemaphoreLimitExceeded;
         return old;
     }
     SetSignal(o, old + count);
     status = kSuccess;
-    Wake(o);
+    CompleteWaits(o);
     return old;
 }
 

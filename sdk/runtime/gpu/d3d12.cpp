@@ -666,7 +666,8 @@ struct Perf {
     uint64_t upload_bytes = 0;
     uint32_t shaders = 0;
     uint32_t pipelines = 0;
-    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point start = diag::kDebug ? Clock::now() : Clock::time_point{};
 };
 Perf g_perf;
 
@@ -857,6 +858,7 @@ private:
     void CreateFrames();
     bool LoadPipelineCache(std::span<const PipelineInput> inputs = {});
     void WarmChangedSamples();
+    void WarmRuntimePipelines();
     bool StorePipeline(const PipelineKey& k, D3D12_SHADER_BYTECODE vs, D3D12_SHADER_BYTECODE ps,
                        ID3D12PipelineState* pso);
 
@@ -1042,6 +1044,7 @@ private:
     bool reserved_scene_ = false;
     uint64_t frame_ = 0;
     uint64_t presents_ = 0;
+    TextureWatchBudget watch_budget_;
 #ifdef WET_REPLAY
     bool upload_stats_ = std::getenv("WET_UPLOAD_STATS") != nullptr;
     uint64_t upload_peak_ = 0;
@@ -1153,6 +1156,9 @@ private:
     std::mutex sample_lock_;
     std::vector<std::pair<uint64_t, ComPtr<ID3D12PipelineState>>> sample_ready_;
     std::jthread sample_worker_;
+    bool runtime_warmed_ = false;
+    std::vector<BuiltPipeline> runtime_ready_;
+    std::jthread runtime_worker_;
 
     // what the last draw set on the command list, set again only where a draw differs; Unbind forgets it
     struct Binds {
@@ -1242,7 +1248,8 @@ private:
     std::vector<std::unique_ptr<Lane>> lanes_ = MakeLanes();
     uint64_t unbinds_ = 0;  // the render thread's Unbinds, which lanes follow at their next batch
     std::vector<std::pair<const State*, const DrawArgs*>> batch_;
-    std::shared_mutex shared_lock_;  // variants, pipelines, samplers and texture views, which lanes find or make
+    std::mutex variant_lock_;  // shader variants are independent of descriptor and pipeline creation
+    std::shared_mutex shared_lock_;  // pipelines, samplers and texture views, which lanes find or make
     WorkPool lane_pool_;  // after what its jobs use, so it stops first
     Lane& L() const { return t_lane_ ? *t_lane_ : *lanes_[0]; }
     bool OnRenderThread() const { return !t_lane_; }
@@ -1258,11 +1265,6 @@ private:
     ComPtr<ID3D12Resource> query_read_;
     Query queries_[kQueryCount];
     uint32_t open_queries_ = 0;  // a query begun and ended in one command list keeps batches whole
-
-    std::chrono::steady_clock::time_point fps_start_ = std::chrono::steady_clock::now();
-    uint32_t fps_frames_ = 0;
-    double fps_ = 0;
-
 };
 
 D3D12Backend::~D3D12Backend() {
@@ -1292,11 +1294,12 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     // Drivers can defer work until a cached pipeline is first bound and
     // submitted. Do both before gameplay, without issuing any draws.
     if (!pipelines_.empty()) {
-        auto start = std::chrono::steady_clock::now();
+        using Clock = std::chrono::steady_clock;
+        const auto start = logx::ReportsEnabled() ? Clock::now() : Clock::time_point{};
         for (const auto& [key, pso] : pipelines_) L().cl->SetPipelineState(pso.Get());
         Submit(true);
-        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
-        LOGR("D3D12: bound %zu cached pipelines in %lld ms", pipelines_.size(), static_cast<long long>(ms.count()));
+        LOGR("D3D12: bound %zu cached pipelines in %lld ms", pipelines_.size(),
+             static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count()));
     }
     {
         std::lock_guard lock(app::UiLock());
@@ -1543,10 +1546,25 @@ std::vector<CachedPipeline> ParsePipelines(const std::vector<uint8_t>& file, siz
     return cached;
 }
 
+CachedPipeline FromInput(const PipelineInput& input) {
+    CachedPipeline c{};
+    static_assert(offsetof(PipelineKey, rt_formats) + sizeof(input.state) == sizeof(PipelineKey));
+    std::memcpy(reinterpret_cast<uint8_t*>(&c.key) + offsetof(PipelineKey, rt_formats),
+                input.state.data(), sizeof(input.state));
+    c.key.vs = Hash64(input.vs.data(), input.vs.size());
+    c.vs = {input.vs.data(), input.vs.size()};
+    if (!input.ps.empty()) {
+        c.key.ps = Hash64(input.ps.data(), input.ps.size());
+        c.ps = {input.ps.data(), input.ps.size()};
+    }
+    return c;
+}
+
 // every pipeline earlier runs made is made again before the first frame, so none is made mid game; a driver change
 // makes them from the DXIL and writes the file again
 bool D3D12Backend::LoadPipelineCache(std::span<const PipelineInput> inputs) {
-    auto start = std::chrono::steady_clock::now();
+    using Clock = std::chrono::steady_clock;
+    const auto start = logx::ReportsEnabled() ? Clock::now() : Clock::time_point{};
     std::filesystem::path path = PipelineCachePath();
     auto file = ReadWhole(path);
     const uint32_t header[2] = {kPipelineCacheMagic, sizeof(PipelineRecord)};
@@ -1560,25 +1578,15 @@ bool D3D12Backend::LoadPipelineCache(std::span<const PipelineInput> inputs) {
     // At install time the game supplies freshly compiled bytecode and recorded draw
     // states. Hash the actual compiler output, which can change across DXC versions.
     std::vector<CachedPipeline> extra;
-    for (const auto& input : inputs) {
-        CachedPipeline c{};
-        static_assert(offsetof(PipelineKey, rt_formats) + sizeof(input.state) == sizeof(PipelineKey));
-        std::memcpy(reinterpret_cast<uint8_t*>(&c.key) + offsetof(PipelineKey, rt_formats),
-                    input.state.data(), sizeof(input.state));
-        c.key.vs = Hash64(input.vs.data(), input.vs.size());
-        c.vs = {input.vs.data(), input.vs.size()};
-        if (!input.ps.empty()) {
-            c.key.ps = Hash64(input.ps.data(), input.ps.size());
-            c.ps = {input.ps.data(), input.ps.size()};
-        }
-        extra.push_back(c);
-    }
+    for (const auto& input : inputs) extra.push_back(FromInput(input));
     auto seed = inputs.empty() ? PreloadD3D12() : std::vector<uint8_t>{};
     size_t end = sizeof(header);
     if (seed.size() >= end && std::memcmp(seed.data(), header, end) == 0) {
         extra = ParsePipelines(seed, end, true);
         if (end != seed.size()) extra.clear();
     }
+    if (const auto* boot = g_device_pipelines.load(std::memory_order_acquire))
+        for (const auto& input : *boot) extra.push_back(FromInput(input));
     // Slope bias changes the pipeline key at non-native scales even at 1x.
     const bool warm_scene = (msaa_ > 1 || scale_ != 1.f) && app::kGame.multisample_pipeline;
     if (!extra.empty() || warm_scene) {
@@ -1641,9 +1649,9 @@ bool D3D12Backend::LoadPipelineCache(std::span<const PipelineInput> inputs) {
         if (rewrite || i >= local) stored &= StorePipeline(cached[i].key, cached[i].vs, cached[i].ps, made[i].Get());
         count++;
     }
-    auto took = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start);
     if (!extra.empty()) LOGR("D3D12: preloaded %zu of %zu missing pipelines", added, cached.size() - local);
-    LOGR("D3D12: %zu pipelines made from the cache in %lld ms%s", count, static_cast<long long>(took.count()),
+    LOGR("D3D12: %zu pipelines made from the cache in %lld ms%s", count,
+         static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start).count()),
          stale ? ", driver changed" : "");
     return stored && !extra.empty() && count == cached.size() && pipeline_cache_.good();
 }
@@ -1693,6 +1701,37 @@ void D3D12Backend::WarmChangedSamples() {
             }
         }
         LOGR("D3D12: warmed %zu of %zu live %ux scene pipelines", made, missing.size(), samples);
+    });
+}
+
+// An on-demand draw must never wait for a speculative pipeline or lose its PSO.
+void D3D12Backend::WarmRuntimePipelines() {
+    if (runtime_warmed_) return;
+    const auto* inputs = g_runtime_pipelines.load(std::memory_order_acquire);
+    if (!inputs) return;
+    runtime_warmed_ = true;
+    std::vector<BuiltPipeline> missing;
+    for (const auto& input : *inputs) {
+        auto c = FromInput(input);
+        auto key = Hash64(&c.key, sizeof(c.key));
+        // Use the same negotiated scene state as the startup cache.
+        if (c.key.samples == 1 && app::kGame.multisample_pipeline && app::kGame.multisample_pipeline(key)) {
+            c.key.samples = msaa_;
+            c.key.poly_offset[0] *= scale_;
+            key = Hash64(&c.key, sizeof(c.key));
+        }
+        if (!pipelines_.contains(key) && !building_.contains(key)) missing.push_back({c.key, c.vs, c.ps});
+    }
+    if (missing.empty()) return;
+    runtime_worker_ = std::jthread([this, work = std::move(missing)](std::stop_token stop) mutable {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        for (auto& b : work) {
+            if (stop.stop_requested()) return;
+            b.pso = MakePipeline(b);
+            if (!b.pso) continue;
+            std::lock_guard lock(sample_lock_);
+            runtime_ready_.push_back(std::move(b));
+        }
     });
 }
 
@@ -2065,7 +2104,7 @@ Variant* D3D12Backend::EnsureVariant(Shader* s, const ShaderOptions& opt) {
                     std::memcmp(&kept->second->opt, &opt, sizeof(opt)) == 0;
         last.variant = same ? kept->second : nullptr;
         if (!last.variant) {
-            std::lock_guard lock(shared_lock_);
+            std::lock_guard lock(variant_lock_);
             last.variant = FindVariant(s, opt);
             lane.kept_variants[key] = last.variant;
         }
@@ -2483,7 +2522,7 @@ void D3D12Backend::LatchPackKey(Texture& tex, const xenos::TextureFetch& t) {
     texturedumper::Image img{tex.format, t.width, t.height, std::vector<texturedumper::Level>(1)};
     xenos::LoadLevel(Guest(0), t, levels[0], 0, img.levels[0].px, img.levels[0].pitch);
     uint64_t key = texturedumper::Key(t, img.levels[0]);
-    if (texturedumper::WantsDump(key)) {
+    if (!diag::kShipping && texturedumper::WantsDump(key)) {
         img.levels.resize(levels.size());
         for (size_t l = 1; l < levels.size(); l++) {
             xenos::LoadLevel(Guest(0), t, levels[l], 0, img.levels[l].px, img.levels[l].pitch);
@@ -2538,7 +2577,7 @@ void D3D12Backend::ReleasePackTextures() {
 // the hash after it sees every write before it
 void D3D12Backend::CheckBytes(Texture& tex, const xenos::TextureFetch& t, const std::vector<xenos::Level>& levels) {
     bool watching = false;
-    if (tex.stable >= kWatchAfter) {
+    if (tex.stable >= kWatchAfter && watch_budget_.Take(presents_)) {
         watching = WatchPages(tex);
         if (!watching) tex.stable = 0;
     }
@@ -2617,6 +2656,9 @@ void D3D12Backend::FinishUploads() {
         for (size_t l = 0; l < tex.guest_levels.size(); ++l) {
             uint32_t pitch;
             const auto& dst = level_writes_[work.first + l];
+            const auto stride = dst.footprint.Footprint.RowPitch;
+            if (dst.bytes == stride &&
+                xenos::TryLoadTiledDxt(Guest(0), tex.guest, tex.guest_levels[l], stride, dst.rows, dst.out)) continue;
             xenos::LoadLevel(Guest(0), tex.guest, tex.guest_levels[l], 0, rows, pitch);
             CopyRows(rows, pitch, dst.footprint, dst.rows, dst.bytes, 0, dst.out);
         }
@@ -2652,7 +2694,8 @@ void D3D12Backend::UploadTexture(Texture& tex, const xenos::TextureFetch& t, boo
             const uint8_t* memory = Guest(0);
             if (batch) {
                 level_writes_.push_back({fp, row_count, row_size, a.cpu});
-            } else {
+            } else if (ext_ || row_size != fp.Footprint.RowPitch ||
+                       !xenos::TryLoadTiledDxt(memory, t, levels[l], fp.Footprint.RowPitch, row_count, a.cpu)) {
                 for (uint32_t z = 0; z < planes; z++) {
                     uint32_t pitch = 0;
                     xenos::LoadLevel(memory, t, levels[l], volume ? z : face, rows, pitch);
@@ -3687,10 +3730,14 @@ void D3D12Backend::DrawBatch(size_t count, const DrawSource& get, const DrawFini
         Prepare(*batch_[i].first);
     }
     preparing_batch_ = false;
-    FinishUploads();
-    lane_pool_.Run(lanes, [&](size_t i) {
+    // Uploads fill mapped rows while workers record commands using the
+    // prepared descriptors. Both must finish before the GPU can read them.
+    const std::function<void(size_t)> record = [&](size_t i) {
         RecordLane(*lanes_[i + 1], i * count / lanes, (i + 1) * count / lanes, finish);
-    });
+    };
+    lane_pool_.Start(lanes, record);
+    FinishUploads();
+    lane_pool_.Wait();
     // the render thread's list so far runs first, then each lane's share in draw order
     ID3D12CommandList* lists[kLanes] = {};
     L().cl->Close();
@@ -4317,7 +4364,7 @@ void D3D12Backend::RenderUi() {
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
-    if (app::kGame.ui) app::kGame.ui(fps_);
+    if (app::kGame.ui) app::kGame.ui();
     ImGui::Render();
     EndUiTextures(ImGui::GetDrawData());
     ID3D12DescriptorHeap* uh[] = {ui_heap_.Get()};
@@ -4464,8 +4511,14 @@ void D3D12Backend::Present(const uint32_t front[6]) {
     L().cl->Reset(next.alloc.Get(), nullptr);
     // Bind a bounded batch between frames. An on-demand draw always wins
     // the race, since draw lanes retain raw pointers to the original PSO.
+    WarmRuntimePipelines();
+    BuiltPipeline ready{};
     {
         std::lock_guard lock(sample_lock_);
+        if (!runtime_ready_.empty()) {
+            ready = std::move(runtime_ready_.back());
+            runtime_ready_.pop_back();
+        }
         for (unsigned i = 0; i < 16 && !sample_ready_.empty(); ++i) {
             auto& [key, pso] = sample_ready_.back();
             if (!building_.contains(key) && pipelines_.try_emplace(key, pso).second)
@@ -4473,16 +4526,19 @@ void D3D12Backend::Present(const uint32_t front[6]) {
             sample_ready_.pop_back();
         }
     }
+    if (ready.pso) {
+        const auto key = Hash64(&ready.key, sizeof(ready.key));
+        if (!building_.contains(key) && pipelines_.try_emplace(key, ready.pso).second) {
+            L().cl->SetPipelineState(ready.pso.Get());
+            StorePipeline(ready.key, ready.vs, ready.ps, ready.pso.Get());
+#ifdef WET_REPLAY
+            if (time_startup_) LOGR("WET runtime pipeline %016llx on %llu",
+                                    static_cast<unsigned long long>(key), static_cast<unsigned long long>(presents_));
+#endif
+        }
+    }
     Begin();
 
-    fps_frames_++;
-    auto now = std::chrono::steady_clock::now();
-    double secs = std::chrono::duration<double>(now - fps_start_).count();
-    if (secs >= 0.5) {
-        fps_ = fps_frames_ / secs;
-        fps_frames_ = 0;
-        fps_start_ = now;
-    }
     if (diag::Perf()) LogPerf();
     // Change the atlas only between frames, after all draw lanes finish using its old scale.
     bool shadows_changed = app::kGame.shadow_scale && std::any_of(targets_.begin(), targets_.end(), [&](auto& entry) {
