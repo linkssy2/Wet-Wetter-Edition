@@ -1,5 +1,7 @@
 # Wet: Wetter Edition
 
+<a href="https://recomplauncher.com/game/wet-wetter-edition"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+
 Play **WET** natively on Windows or Linux with mouse aiming, controller support and a wider view of the action. This unofficial PC recompilation uses [TGP482’s Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp) to translate the game from your own Xbox 360 disc during setup.
 
 **[Downloads](https://github.com/linkssy2/Wet-Wetter-Edition/releases)** · **[Installation and updates](docs/INSTALL.md)** · **[Controls](CONTROLS.md)** · **[Building from source](BUILDING.md)** · **[Credits](docs/CREDITS.md)**
@@ -12,6 +14,8 @@ Play **WET** natively on Windows or Linux with mouse aiming, controller support 
 > **You need your own WET Xbox 360 base disc.** Supported title ID `425307DB`, media ID `666E3BB8`, revision 3. No title update is required. The game files, translated game module and shader caches are built locally.
 
 ## Start playing
+
+**Using RecompLauncher?** Open [Wet: Wetter Edition](https://recomplauncher.com/game/wet-wetter-edition), choose **Easy Setup** and select your ISO or the folder containing `default.xex`. When setup finishes, **Play** starts WET directly. [Launcher settings and save backups](docs/INSTALL.md#recomplauncher)
 
 **Version 0.1.1** fixes a memory leak that could crash long sessions and restores shading at the top and bottom of 16:10 screens. Linux can also load saves copied from Windows.
 

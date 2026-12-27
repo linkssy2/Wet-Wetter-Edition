@@ -8,6 +8,16 @@ Use a writable folder. Keep the original disc image and any existing saves backe
 
 Download the [Windows ZIP](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1.zip) or [Linux tar.gz](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1.tar.gz). Compare the output of `Get-FileHash .\Wet-Wetter-Edition-0.1.1.zip -Algorithm SHA256` in PowerShell or `sha256sum Wet-Wetter-Edition-0.1.1.tar.gz` on Linux with the SHA-256 printed in the [release notes](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.1).
 
+## RecompLauncher
+
+Install [Wet: Wetter Edition](https://recomplauncher.com/game/wet-wetter-edition) for Windows or Linux. In **Easy Setup**, select your ISO or the complete extracted disc folder. Leave setup running while it checks the files, builds the game and prepares shaders. A matching [Redump disc image](https://github.com/libretro/libretro-database/blob/75b018f679a938334ef4e3c4981e53ecfa6341fc/metadat/redump/Microsoft%20-%20Xbox%20360.dat#L24332-L24336) is 7,838,695,424 bytes with CRC32 `821080cf`. An extracted disc folder uses the same file checks without the ISO badge.
+
+**Play** opens the game directly. Adjust display, graphics, audio, mouse and language options on the game's page or in WET. Rebind keys inside WET. On Windows, choose your renderer in the game. Linux uses Vulkan.
+
+RecompLauncher manages updates. If it asks you to build again, it can reuse the installed disc files. If setup was interrupted, start it again. Keep your original copy backed up for repairs.
+
+Save backups cover the campaign, local profile, achievements and `game/settings.toml`. Sign in to RecompLauncher to use cloud saves. The Guide account, game files and shader caches stay local. **Open Logs Folder** opens `game/logs`.
+
 ## Windows
 
 1. Extract `Wet-Wetter-Edition-0.1.1.zip` and open the resulting `Wet-Wetter-Edition-0.1.1` folder. Keep `game`, `support`, `assets`, both executables and `recomplauncher.json` together.
