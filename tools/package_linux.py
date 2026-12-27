@@ -1,4 +1,4 @@
-"""Build and verify the Linux x86-64 tar.gz without any player or disc files."""
+"""Build the verified private Linux input for package_appimage.py without any player or disc files."""
 import argparse
 from contextlib import nullcontext
 import gzip
@@ -87,9 +87,9 @@ def inputs(build, temp):
     yield "WET.sh", ROOT / "linux/WET.sh"
     yield "Play WET.sh", ROOT / "linux/Play WET.sh"
     yield "support/Read me.md", ROOT / "linux/README.md"
-    yield "assets/SETUP.txt", (b"Put your WET Xbox 360 ISO or complete extracted disc folder here.\n"
-                               b"Setup keeps the installed game files in assets/installed.\n"
-                               b"Run WET.sh and choose Install. Keep your original media backed up.\n")
+    yield "assets/SETUP.txt", (b"Open the AppImage and select your ISO or default.xex in Game files.\n"
+                               b"Setup keeps assets/installed under the writable WET data folder.\n"
+                               b"Choose Install and keep your original media backed up.\n")
     yield "game/linux/wet.cur", ROOT / "launcher/wet.cur"
     yield "game/linux/WET.png", icon()
     for name in ("frontend.py", "setup.py", "build_guest.py", "recomplauncher.sh", "language.py", "update_layout.py"):

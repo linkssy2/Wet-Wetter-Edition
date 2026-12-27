@@ -33,7 +33,7 @@ def ready():
 
 def launch(setup_if_needed=False, diagnostics=False):
     if not BUNDLE.is_dir() or BUNDLE.resolve() != BUNDLE:
-        raise ValueError("Extract the entire WET-Linux folder before playing.")
+        raise ValueError("The WET runtime is missing. Restore the Linux package before playing.")
     with os.fdopen(os.open(GAME / ".wet.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -42,7 +42,7 @@ def launch(setup_if_needed=False, diagnostics=False):
         if not ready():
             if setup_if_needed:
                 return None
-            raise ValueError("Run WET.sh and choose Install or use ./WET.sh --prepare first.")
+            raise ValueError("Open WET and choose Install, or run with --prepare --game /path/to/WET.iso first.")
         env = game_environment()
         if diagnostics:
             env["WET_DIAGNOSTICS"] = "1"
@@ -151,9 +151,9 @@ def gui():
         gi.require_version("GdkPixbuf", "2.0")
         from gi.repository import Gdk, GdkPixbuf, GLib, Gtk
     except (ImportError, ValueError):
-        raise ValueError("Install GTK 3 and PyGObject, or use ./WET.sh --prepare and ./WET.sh --play.") from None
+        raise ValueError("Install GTK 3 and PyGObject, or run with --prepare --game /path/to/WET.iso and then --play.") from None
     if not Gtk.init_check()[0]:
-        raise ValueError("A desktop is needed for setup. Use ./WET.sh --prepare in a terminal.")
+        raise ValueError("A desktop is needed for the launcher. Run with --prepare --game /path/to/WET.iso in a terminal.")
 
     window = Gtk.Window(title=TITLE)
     window.set_resizable(False)
@@ -177,7 +177,7 @@ def gui():
     page.add_overlay(panel)
     release = json.loads((PAYLOAD / "release.json").read_text("utf-8"))
     if not isinstance(release, dict) or not isinstance(release.get("version"), str):
-        raise ValueError("Restore release.json from the WET Linux archive.")
+        raise ValueError("The WET release information is missing. Restore the Linux package.")
     title = Gtk.Label(label=TITLE + "   /   " + release["version"], xalign=0)
     title.get_style_context().add_class("title")
     panel.pack_start(title, False, False, 0)
@@ -400,7 +400,7 @@ def gui():
     window.show_all()
     show_settings(False)
     installed = ready()
-    finished(True, "Ready to play." if installed else "Place your WET ISO in assets or choose Game files.", installed)
+    finished(True, "Ready to play." if installed else "Choose Game files to select your WET ISO or default.xex.", installed)
     refresh_art()
     Gtk.main()
     return 0

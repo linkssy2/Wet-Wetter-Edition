@@ -1,6 +1,6 @@
 # Building Wet: Wetter Edition 0.1.1
 
-Players can use the Windows ZIP or Linux tar.gz archive. Developers should use [the 0.1.1 source package](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-Source-0.1.1.zip) for the revised packaging scripts. Developers need the [local source dependencies](third_party/SOURCE_REQUIRED.md) and their own supported disc. The source tree contains no installed media, translated game code, player profiles or compiled shader caches.
+Players can use the Windows ZIP or Linux AppImage. Developers should use [the 0.1.1 source package](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-Source-0.1.1.zip) for the revised packaging scripts. Developers need the [local source dependencies](third_party/SOURCE_REQUIRED.md) and their own supported disc. The source tree contains no installed media, translated game code, player profiles or compiled shader caches.
 
 ## Windows
 
@@ -27,14 +27,20 @@ The host is staged in `out/build/linux-native`. For a portable Windows build, co
 
 ## Linux AppImage
 
-Start with the versioned Linux tarball and its local SHA-256 sidecar. Install `squashfs-tools`. Place the [x86-64 Type 2 runtime](https://github.com/AppImage/type2-runtime) and its license in `out/appimage-deps` as `runtime-x86_64` and `appimage-license.txt`. [The packager](tools/package_appimage.py) pins both hashes to runtime build `fedfad51acc2860b2916a1eef32ba4a500ff31ef`. It checks the unpacked file set and permissions, including the shared RecompLauncher profile.
+Install `squashfs-tools`. Place the [x86-64 Type 2 runtime](https://github.com/AppImage/type2-runtime) and its license in `out/appimage-deps` as `runtime-x86_64` and `appimage-license.txt`. [The packager](tools/package_appimage.py) pins both hashes to runtime build `fedfad51acc2860b2916a1eef32ba4a500ff31ef`. It checks the unpacked file set and permissions, including the shared RecompLauncher profile.
+
+Use fresh output directories. The tarball and SHA-256 sidecars are private build intermediates.
 
 ```sh
-python3 -I -B tools/package_appimage.py --archive "$DIST/Wet-Wetter-Edition-0.1.1.tar.gz"
-python3 -I -B tools/package_appimage.py --archive "$DIST/Wet-Wetter-Edition-0.1.1.tar.gz" --verify
+work=out/linux-intermediate
+dist=out/linux-appimage
+archive="$work/Wet-Wetter-Edition-0.1.1.tar.gz"
+python3 -I -B tools/package_linux.py --output "$work"
+python3 -I -B tools/package_appimage.py --archive "$archive" --output "$dist"
+python3 -I -B tools/package_appimage.py --archive "$archive" --output "$dist" --verify
 ```
 
-Keep the versioned ZIP and tarball filenames for the 0.1 updater. When changing versions, update the AppImage name in both commands in `recomplauncher.json`.
+Stage only the verified `.AppImage`, the Windows ZIP and the source ZIP. Put the three SHA-256 digests in the release notes. Keep the versioned Windows ZIP filename for the 0.1 updater. When changing versions, update the AppImage name in both commands in `recomplauncher.json`.
 
 ## Offline checks
 
