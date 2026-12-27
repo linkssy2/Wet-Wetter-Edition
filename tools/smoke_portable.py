@@ -185,11 +185,11 @@ def exercise(case, archive):
             "Expected fresh, disposable staging")
     report = dict(status="failed", stage=info)
     manager = json.loads((root / "recomplauncher.json").read_text(encoding="utf-8"))["start"]
-    require(manager["program"][0] == "Play WET.exe" and manager["args"] == ["launch"] and
+    require("Play WET.exe" in manager["program"] and manager["args"] == ["launch"] and
             manager["opens"] == "game", "Unexpected manager command")
     try:
         for label, app, args in (("launcher", "WET Launcher.exe", []), ("direct", "Play WET.exe", []),
-                                 ("managed", manager["program"][0], manager["args"])):
+                                 ("managed", "Play WET.exe", manager["args"])):
             gui = label == "launcher"
             cwd = case / (label + " unrelated cwd")
             cwd.mkdir()
@@ -198,7 +198,7 @@ def exercise(case, archive):
                 ("PYTHON", "WET_", "XEX_", "REXLIVELESS_", "SDL_", "PATH", "VIRTUAL_ENV", "RECOMPLAUNCHER"))}
             if label == "managed":
                 (root / "recompdata").mkdir(exist_ok=True)
-                env.update(RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(root / "recompdata"))
+                env.update(RECOMPLAUNCHER="1")  # Reopen the standalone fixture in its original layout.
             env.update(PATH=str(Path(os.environ["SystemRoot"]) / "System32"), SDL_AUDIO_DRIVER="dummy",
                        WET_REXLIVELESS="1", REXLIVELESS_SERVER="http://127.0.0.1:1396", XEX_CAPTURE_DIR=capture)
             result = report[label] = dict(entry=str(root / app), args=args, entry_cwd=str(cwd),

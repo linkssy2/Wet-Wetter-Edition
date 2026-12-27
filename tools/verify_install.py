@@ -42,7 +42,7 @@ def main():
         copy_profile(args.profile, game, {})
         require(any((game / "hdd").rglob("CHKPTS.DAT")), "No checkpoint")
     env = {k:v for k,v in os.environ.items() if not k.upper().startswith(
-           ("PYTHON", "PATH", "WET_", "REXLIVELESS_", "XEX_", "SDL_", "VIRTUAL_ENV"))}
+           ("RECOMPLAUNCHER", "PYTHON", "PATH", "WET_", "REXLIVELESS_", "XEX_", "SDL_", "VIRTUAL_ENV"))}
     env.update(PATH=str(Path(os.environ["SystemRoot"]) / "System32"), SDL_AUDIO_DRIVER="dummy",
                REXLIVELESS_SERVER="http://127.0.0.1:1396")
     helper = [root / "support/payload/python/python.exe", "-I", "-B", "-u", root / "support/payload/tools/portable.py"]
@@ -75,15 +75,15 @@ def main():
         os.utime(exe, ns=(times.st_atime_ns, times.st_mtime_ns))
     run("restored", [*helper, "ready"])
     manifest = json.loads((root / "recomplauncher.json").read_bytes())["prepare"]
-    require(manifest["program"][0] == "Play WET.exe" and manifest["keeps_copy"], "Unexpected manager program")
+    require("Play WET.exe" in manifest["program"] and manifest["keeps_copy"], "Unexpected manager program")
     data = root / "assets"
     if (data / "installed").exists():
         data /= "installed"
     fields = [arg.replace("{input:game}", str(data / "disc")) for arg in manifest["args"]]
     (root / "recompdata").mkdir(exist_ok=True)
-    env.update(RECOMPLAUNCHER="1", RECOMPLAUNCHER_DATA=str(root / "recompdata"))
-    run("managed", [root / manifest["program"][0], *fields], marker=b"progress 1 Already built")
-    run("kept-copy", [root / manifest["program"][0], "prepare"], marker=b"progress 1 Already built")
+    env.update(RECOMPLAUNCHER="1")  # Reopen the standalone fixture in its original layout.
+    run("managed", [root / "Play WET.exe", *fields], marker=b"progress 1 Already built")
+    run("kept-copy", [root / "Play WET.exe", "prepare"], marker=b"progress 1 Already built")
     run("verified", [*helper, "verify-files"])
     require(protected() == saved, "Warm setup changed the guest, loader stamp, saves or settings")
     layout(root, managed=True)

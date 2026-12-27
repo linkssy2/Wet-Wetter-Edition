@@ -1,5 +1,6 @@
 """Build and verify the Linux x86-64 tar.gz without any player or disc files."""
 import argparse
+from contextlib import nullcontext
 import gzip
 import hashlib
 import io
@@ -149,7 +150,7 @@ def checked(build, temp):
     require(all(name.casefold() in seen for name in update_layout.REQUIRED), "Incomplete Linux release")
 
 
-def verify(archive, hashes):
+def verify(archive, hashes, *, unpack_to=None):
     require({name.split("/", 1)[0] for name in hashes} ==
             {"WET.sh", "Play WET.sh", "recomplauncher.json", "assets", "game", "support"},
             "Expected the six-entry Linux layout")
@@ -166,10 +167,19 @@ def verify(archive, hashes):
                         and entry.uid == entry.gid == 0 and not (entry.uname or entry.gname or entry.linkname)
                         and not entry.pax_headers and entry.offset_data == entry.offset + tarfile.BLOCKSIZE,
                         f"Unexpected tar entry {entry.name}")
-                with tar.extractfile(entry) as member:
+                target = unpack_to / name if unpack_to else None
+                if target:
+                    require(target.resolve() == target and target.is_relative_to(unpack_to),
+                            f"Invalid AppImage path {name}")
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                with tar.extractfile(entry) as member, (target.open("xb") if target else nullcontext()) as output:
                     digest = hashlib.sha256()
                     for block in iter(lambda: member.read(1024 * 1024), b""):
                         digest.update(block)
+                        if output:
+                            output.write(block)
+                    if target:
+                        target.chmod(entry.mode)
                     require(digest.hexdigest() == expected.pop(name), f"Changed tar member {name}")
             # Read through the gzip trailer to validate its CRC, including the tar end markers.
             end = tar.offset + 2 * tarfile.BLOCKSIZE

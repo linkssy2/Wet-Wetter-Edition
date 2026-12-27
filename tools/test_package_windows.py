@@ -47,8 +47,8 @@ class Metadata(unittest.TestCase):
         profile = json.loads((package.ROOT / "recomplauncher.json").read_bytes())
         package.check_manager(profile)
         self.assertEqual(profile["inputs"][0]["check"]["ids"], ["425307DB"])
-        self.assertEqual(profile["config"][0]["file"], [{"path": "{install}/game/settings.toml"}])
-        self.assertIn("{install}/game/hdd/hdd/Content/E000000000000001/425307DB/00000001", profile["saves"])
+        self.assertEqual(profile["config"][0]["file"], [{"path": "{data}/settings.toml"}])
+        self.assertIn("{data}/hdd/hdd/Content/E000000000000001/425307DB/00000001", profile["saves"])
         ids = [setting["id"] for setting in profile["settings"]]
         self.assertTrue(ids and len(ids) == len(set(ids)))
         for action in ("prepare", "start"):

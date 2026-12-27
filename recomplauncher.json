@@ -20,24 +20,20 @@
     }
   ],
   "prepare": {
-    "program": ["Play WET.exe", "support/payload/linux/recomplauncher.sh"],
+    "program": ["Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage", "Play WET.exe", "support/payload/linux/recomplauncher.sh"],
     "args": ["prepare", "--game={input:game}"],
     "label": "Verify the disc, build WET and prepare shaders",
     "keeps_copy": true,
-    "done": ["{install}/game/.wet-ready.json"]
+    "done": ["{data}/.wet-ready.json"]
   },
   "start": {
-    "program": ["Play WET.exe", "support/payload/linux/recomplauncher.sh"],
+    "program": ["Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage", "Play WET.exe", "support/payload/linux/recomplauncher.sh"],
     "args": ["launch"],
     "opens": "game"
   },
   "folders": {
-    "game": [
-      { "path": "{install}/assets/installed/disc", "if": "{install}/assets/installed" },
-      { "path": "{install}/assets/disc", "if": "{install}/assets/disc/default.xex" },
-      { "path": "{install}/assets/installed/disc" }
-    ],
-    "logs": [{ "path": "{install}/game/logs" }]
+    "game": [{ "path": "{data}/assets/installed/disc" }],
+    "logs": [{ "path": "{data}/logs" }]
   },
   "actions": [
     { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
@@ -47,16 +43,16 @@
     "linux": { "minimum": { "cpu": "x86-64-v2", "gpu": "Vulkan 1.3 driver" }, "graphics": { "vulkan": "1.3" } }
   },
   "saves": [
-    "{install}/game/hdd/hdd/Content/E000000000000001/425307DB/00000001",
-    "{install}/game/hdd/profile.bin",
-    "{install}/game/hdd/achievements.bin",
-    "{install}/game/settings.toml"
+    "{data}/hdd/hdd/Content/E000000000000001/425307DB/00000001",
+    "{data}/hdd/profile.bin",
+    "{data}/hdd/achievements.bin",
+    "{data}/settings.toml"
   ],
   "config": [
     {
       "id": "main",
       "format": "toml",
-      "file": [{ "path": "{install}/game/settings.toml" }],
+      "file": [{ "path": "{data}/settings.toml" }],
       "new": {
         "display_mode": "\"windowed\"",
         "width": "1280",
@@ -259,6 +255,34 @@
         {"label": "On", "set": {"mouse_invert_y": "true"}}
       ],
       "defaults": {"mouse_invert_y": "false"}
+    },
+    {
+      "id": "controller_prompts", "label": "Button Prompts", "group": "Controller",
+      "choices": [
+        {"label": "Auto", "set": {"controller_prompts": "0"}},
+        {"label": "Xbox", "set": {"controller_prompts": "1"}},
+        {"label": "PlayStation", "set": {"controller_prompts": "2"}},
+        {"label": "Switch", "set": {"controller_prompts": "3"}}
+      ],
+      "defaults": {"controller_prompts": "0"}
+    },
+    {
+      "id": "controller_swap_ab", "label": "Swap A and B", "group": "Controller",
+      "help": "Applies to gameplay and timed prompts. Menu controls stay the same.",
+      "choices": [
+        {"label": "Off", "set": {"controller_swap_ab": "false"}},
+        {"label": "On", "set": {"controller_swap_ab": "true"}}
+      ],
+      "defaults": {"controller_swap_ab": "false"}
+    },
+    {
+      "id": "controller_swap_xy", "label": "Swap X and Y", "group": "Controller",
+      "help": "Applies to gameplay and timed prompts. Menu controls stay the same.",
+      "choices": [
+        {"label": "Off", "set": {"controller_swap_xy": "false"}},
+        {"label": "On", "set": {"controller_swap_xy": "true"}}
+      ],
+      "defaults": {"controller_swap_xy": "false"}
     },
     {
       "id": "language", "label": "Game Language", "group": "Game",

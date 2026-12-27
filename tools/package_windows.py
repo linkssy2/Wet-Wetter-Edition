@@ -58,11 +58,11 @@ def release_metadata(manager, standalone):
 
 def check_manager(manifest):
     # The catalog can read either archive first. Both must describe both entry points.
-    programs = [APPS[1], PAYLOAD + "/linux/recomplauncher.sh"]
+    programs = [NAME + "-Linux-x86_64.AppImage", APPS[1], PAYLOAD + "/linux/recomplauncher.sh"]
     for action, args in (("prepare", ["prepare", "--game={input:game}"]), ("start", ["launch"])):
         require(manifest[action]["program"] == programs and manifest[action]["args"] == args,
                 f"Unexpected RecompLauncher {action} command")
-    require(manifest["prepare"]["done"] == ["{install}/game/.wet-ready.json"] and
+    require(manifest["prepare"]["done"] == ["{data}/.wet-ready.json"] and
             manifest["prepare"]["keeps_copy"] is True, "Wrong setup marker or retained copy policy")
     require(manifest["start"]["opens"] == "game", "RecompLauncher must start WET directly")
 

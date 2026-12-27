@@ -138,7 +138,7 @@ def stop(handle, name, report):
         raise RuntimeError(f"{name} exit {code.value}")
 
 
-def run(folder, game, gui, report, *, args=(), environment=None, setup=None, capture_ms=(6000,)):
+def run(folder, game, gui, report, *, args=(), environment=None, setup=None, capture_ms=(6000,), data=None):
     desktop_name = "WET-" + uuid.uuid4().hex
     desktop = w.HANDLE(check(user.CreateDesktopW(desktop_name, None, None, 0, 0x1FF, None)))
     job = w.HANDLE(check(kernel.CreateJobObjectW(None, None)))
@@ -216,8 +216,8 @@ def run(folder, game, gui, report, *, args=(), environment=None, setup=None, cap
             if kernel.WaitForSingleObject(child, remaining) != 258:
                 raise RuntimeError("Game exited before frame capture")
             modules = report["loaded_modules"] = loaded(report["game_pid"])
-            for name in ("wet.exe", "wet.dll"):
-                if Path(modules[name]) != game / name:
+            for name, directory in (("wet.exe", game), ("wet.dll", data or game)):
+                if Path(modules[name]) != directory / name:
                     raise RuntimeError(f"Wrong module: {modules[name]}")
             press(window, report["game_pid"], 0x72)
         if kernel.WaitForSingleObject(child, 2400) != 258:
