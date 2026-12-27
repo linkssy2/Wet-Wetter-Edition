@@ -25,19 +25,19 @@ constexpr Keys menu = {
 Keys playing = {38, 40, 37, 39, Escape, 9, 16, 17, 'Q', 'E', 0, 0, Space, 'C', 'R', 'F', 2, 1,
                 'W', 'A', 'S', 'D'};
 std::mutex guard;
-bool gameplay = false;
+Context current = Context::Menu;
 
 // The renderer latches one variant per frame. Keep it together with the
 // corresponding bindings even if a key changes during a texture upload.
 thread_local Keys layout;
-thread_local bool inGame;
+thread_local Context context;
 thread_local uint32_t generation;
 uint32_t Variant() {
     std::lock_guard lock(guard);
     if (!pc::KeyboardMouse()) return 0;
-    if (!generation || playing != layout || gameplay != inGame) {
+    if (!generation || playing != layout || current != context) {
         layout = playing;
-        inGame = gameplay;
+        context = current;
         if (++generation == 0) generation = 1;
     }
     return generation;
@@ -133,12 +133,7 @@ bool Legend(unsigned key, float x, float y) {
         case 18: case 164: case 165: return Label("ALT", x, y);
         case 20: return (u < 6 && y >= 0 && y < 5) || (y < 0 && u < y + 13) ||
                         (u < 7 && y > 8 && y < 12);
-        case Escape: {
-            float radius = std::hypot(x - 2.f, y - 2.f);
-            return (radius >= 7 && radius < 12 && (x + y > -5 || std::abs(x - y) > 10)) ||
-                   (u <= 12 && v <= 12 && ((x < 0 && y < 0 && (x < -7 || y < -7)) ||
-                                           (std::abs(x - y) < 3 && x + y < 6)));
-        }
+        case Escape: return Label("ESC", x, y);
         case Space: return u < 14 && y > -6 && y < 5 && (y >= 0 || u > 9);
         case 33: case 34: {
             float h = key == 33 ? y : -y;
@@ -175,7 +170,7 @@ bool Legend(unsigned key, float x, float y) {
 // alpha silhouette. Cut the legend and bevel out of the paper itself.
 bool Ink(unsigned key, float x, float y) {
     if (key == Directions || key == Move) {
-        const auto& keys = inGame ? layout : menu;
+        const auto& keys = context == Context::Gameplay ? layout : menu;
         int col = y < 0 ? 0 : x < -8 ? -1 : x > 8 ? 1 : 0;
         unsigned index = y < 0 ? 0 : 2 + col;
         constexpr unsigned arrows[] = {38, 37, 40, 39};
@@ -280,13 +275,15 @@ bool Generate(uint32_t variant, uint64_t hash, const Level& original, Image& out
         return true;
     }
     if (!hash || (original.pitch != 128 && original.pitch != 256)) return false;
-    const auto& keys = inGame ? layout : menu;
+    const auto& keys = context == Context::Gameplay ? layout : menu;
     unsigned key = 0, rgb = 0;
     for (const auto& glyph : glyphs) {
         auto it = std::find(std::begin(glyph.keys), std::end(glyph.keys), hash);
         if (it == std::end(glyph.keys)) continue;
         rgb = colors[it - glyph.keys];
-        key = std::has_single_bit(glyph.action) ? keys[std::countr_zero(glyph.action)] : glyph.action;
+        if (context == Context::Cinematic && glyph.action == input::kB) key = 2; // Right mouse button.
+        else if (context == Context::Cinematic && glyph.action == input::kStart) key = Escape;
+        else key = std::has_single_bit(glyph.action) ? keys[std::countr_zero(glyph.action)] : glyph.action;
         break;
     }
     if (!key) return false;
@@ -315,9 +312,9 @@ bool Generate(uint32_t variant, uint64_t hash, const Level& original, Image& out
 void Install() {
     gpu::texturedumper::SetRuntimePack({Variant, Covers, Generate});
 }
-void SetGameplay(bool active) {
+void SetContext(Context value) {
     std::lock_guard lock(guard);
-    gameplay = active;
+    current = value;
 }
 void SetBinding(unsigned button, unsigned vk) {
     if (!std::has_single_bit(button) || button > Right || vk > WheelDown) return;

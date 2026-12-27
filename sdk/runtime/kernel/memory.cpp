@@ -485,7 +485,11 @@ uint32_t AllocSystem(uint32_t size, uint32_t align) {
     EnsureRanges();
     size = std::max((size + 15) & ~15u, 16u);
     uint32_t a = g_system.Alloc(size, std::max<uint32_t>(align, 16), kSystemBase, kSystemEnd - 1, false);
-    if (!a || !Commit(a, size)) return 0;
+    if (!a) return 0;
+    if (!Commit(a, size)) {
+        g_system.Free(a);
+        return 0;
+    }
     std::memset(g_base + a, 0, size);
     return a;
 }

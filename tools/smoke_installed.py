@@ -57,7 +57,9 @@ def main():
             "Unexpected installed host")
     require((game / "compiler/work/WET/built.txt").read_text().strip() == stamp_for(game / "WET.exe"),
             "Installer has not finished building the guest")
-    require("Link exited 0" in read(game / "logs/compile.log"), "No successful guest build")
+    # The portable compiler only writes compile.log on failure.
+    receipt = json.loads((game / ".wet-ready.json").read_bytes())
+    require(receipt["guest"] == smoke.digest(game / "WET.dll"), "Installed guest differs from setup receipt")
     if options.repeat:
         seed = test_case(options.repeat)
         previous = json.loads((seed / "run.json").read_bytes())

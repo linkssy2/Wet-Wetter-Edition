@@ -381,8 +381,7 @@ ObjectRef Named(uint32_t attrs, std::string& name) {
 }
 
 // a new named or unnamed object with its guest body, or the existing one of that name
-uint32_t Publish(ObjectRef o, uint32_t body, const std::string& name, uint32_t handle_out) {
-    Bind(o, body);
+uint32_t Publish(ObjectRef o, const std::string& name, uint32_t handle_out) {
     if (!name.empty()) AddNamed(name, o);
     W32(handle_out, NewHandle(o));
     return kSuccess;
@@ -399,12 +398,12 @@ uint32_t OpenExisting(ObjectRef existing, uint32_t handle_out) {
 KERNEL_EXPORT(0xD1, NtCreateEvent) {
     std::string name;
     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
-    auto o = std::make_shared<Object>(ObjType::Event);
+    auto o = NewDispatcher(ObjType::Event, 16);
+    if (!o) return kNoMemory;
     o->notification = a[2] == kNotificationEvent;
     o->signal = (a[3] & 0xFF) ? 1 : 0;
-    uint32_t body = mem::AllocSystem(16);
-    InitHeader(body, uint8_t(a[2]), 4, o->signal);
-    return Publish(o, body, name, a[0]);
+    InitHeader(o->guest, uint8_t(a[2]), 4, o->signal);
+    return Publish(o, name, a[0]);
 }
 
 KERNEL_EXPORT(0xF6, NtSetEvent) {
@@ -435,16 +434,16 @@ KERNEL_EXPORT(0xCE, NtClearEvent) {
 KERNEL_EXPORT(0xD4, NtCreateMutant) {
     std::string name;
     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
-    auto o = std::make_shared<Object>(ObjType::Mutant);
+    auto o = NewDispatcher(ObjType::Mutant, 32);
+    if (!o) return kNoMemory;
     o->signal = 1;
     if (a[2] & 0xFF) {
         o->owner = Me();
         o->recursion = 1;
         o->signal = 0;
     }
-    uint32_t body = mem::AllocSystem(32);
-    InitHeader(body, kMutantObject, 8, o->signal);
-    return Publish(o, body, name, a[0]);
+    InitHeader(o->guest, kMutantObject, 8, o->signal);
+    return Publish(o, name, a[0]);
 }
 
 KERNEL_EXPORT(0xF2, NtReleaseMutant) {
@@ -463,13 +462,13 @@ KERNEL_EXPORT(0xD5, NtCreateSemaphore) {
     if (limit <= 0 || count < 0 || count > limit) return kInvalidParameter;
     std::string name;
     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
-    auto o = std::make_shared<Object>(ObjType::Semaphore);
+    auto o = NewDispatcher(ObjType::Semaphore, 20);
+    if (!o) return kNoMemory;
     o->signal = count;
     o->limit = limit;
-    uint32_t body = mem::AllocSystem(20);
-    InitHeader(body, kSemaphoreObject, 5, count);
-    W32(body + kSemaphoreLimit, uint32_t(limit));
-    return Publish(o, body, name, a[0]);
+    InitHeader(o->guest, kSemaphoreObject, 5, count);
+    W32(o->guest + kSemaphoreLimit, uint32_t(limit));
+    return Publish(o, name, a[0]);
 }
 
 KERNEL_EXPORT(0xF3, NtReleaseSemaphore) {
@@ -488,11 +487,11 @@ KERNEL_EXPORT(0xD7, NtCreateTimer) {
     constexpr uint32_t kTimerBytes = 0x28;
     std::string name;
     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
-    auto o = std::make_shared<Object>(ObjType::Timer);
+    auto o = NewDispatcher(ObjType::Timer, kTimerBytes);
+    if (!o) return kNoMemory;
     o->notification = a[2] == 0;
-    uint32_t body = mem::AllocSystem(kTimerBytes);
-    InitHeader(body, uint8_t(kNotificationTimer + (a[2] ? 1 : 0)), kTimerBytes / 4, 0);
-    return Publish(o, body, name, a[0]);
+    InitHeader(o->guest, uint8_t(kNotificationTimer + (a[2] ? 1 : 0)), kTimerBytes / 4, 0);
+    return Publish(o, name, a[0]);
 }
 
 // (handle, due time, apc routine, apc mode, apc context, resume, period ms, previous state out)
@@ -567,12 +566,20 @@ KERNEL_EXPORT(0xAF, KeWaitForMultipleObjects) {
 KERNEL_EXPORT(0x110, ObReferenceObjectByHandle) {
     ObjectRef o = FromHandle(a[0]);
     if (!o) return kInvalidHandle;
-    if (!o->guest) Bind(o, mem::AllocSystem(32));
+    if (!o->guest) {
+        uint32_t body = mem::AllocSystem(32);
+        if (!body) return kNoMemory;
+        Bind(o, body);
+    }
+    ReferenceDispatcher(o);
     W32(a[2], o->guest);
     return kSuccess;
 }
 
-KERNEL_EXPORT(0x105, ObDereferenceObject) { return 0; }
+KERNEL_EXPORT(0x105, ObDereferenceObject) {
+    DereferenceDispatcher(a[0]);
+    return 0;
+}
 
 // (object, handle out)
 KERNEL_EXPORT(0x10E, ObOpenObjectByPointer) {

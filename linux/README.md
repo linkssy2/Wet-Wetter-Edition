@@ -1,10 +1,10 @@
-# Wet: Wetter Edition for Linux · 0.1
+# Wet: Wetter Edition for Linux · 0.1.1
 
 The experimental Linux build uses Vulkan on x86-64 Linux. Use a writable location on a filesystem that allows executables. You need an x86-64-v2 CPU, a Vulkan 1.3 driver and Python 3.10 or later. The graphical launcher also needs GTK 3 and PyGObject. On Ubuntu these are available as `gir1.2-gtk-3.0` and `python3-gi`. The compiler and its libraries are included.
 
 ## First run
 
-1. Run `tar -xzf Wet-Wetter-Edition-0.1.tar.gz` and then `cd Wet-Wetter-Edition-0.1`. A native Linux filesystem such as ext4 is recommended. When using WSL, extracting into your Linux home folder speeds up setup. Keep the contents of `Wet-Wetter-Edition-0.1` together.
+1. Run `tar -xzf Wet-Wetter-Edition-0.1.1.tar.gz` and then `cd Wet-Wetter-Edition-0.1.1`. A native Linux filesystem such as ext4 is recommended. When using WSL, extracting into your Linux home folder speeds up setup. Keep the contents of `Wet-Wetter-Edition-0.1.1` together.
 2. Place your own WET Xbox 360 ISO or complete extracted disc folder in `assets`. The supported base disc has title ID `425307DB`, media ID `666E3BB8` and revision 3.
 3. Choose **Run** on **WET.sh**. If it opens as text, run `./WET.sh` from the extracted folder in a terminal. Choose **Game files** to select a different ISO or the `default.xex` inside a complete extracted folder. **Verify source** checks the media before installation.
 4. Choose **Install**. Leave setup open while it verifies the files, builds the game module and prepares Vulkan shaders. This can take several minutes.

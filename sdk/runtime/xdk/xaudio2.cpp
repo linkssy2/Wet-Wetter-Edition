@@ -442,6 +442,7 @@ uint32_t CallMethod(PPCContext& ctx, uint32_t object, uint32_t slot, std::vector
 // the guest pointer a method writes to out, 0 when it fails
 uint32_t CallForPointer(PPCContext& ctx, uint32_t object, uint32_t slot, std::vector<uint32_t> args) {
     uint32_t out = mem::AllocSystem(4);
+    if (!out) return 0;
     W32(out, 0);
     args.push_back(out);
     uint32_t hr = CallMethod(ctx, object, slot, std::move(args));
@@ -464,6 +465,7 @@ uint32_t RegistrationFlags(PPCContext& ctx, uint32_t xapo) {
 // LockForProcess with one input and one output at the voice's rate, a pass at most; the parameters stay until unlock
 uint32_t LockEffect(PPCContext& ctx, Effect& fx, uint32_t rate, uint32_t frames) {
     fx.lock = mem::AllocSystem(2 * kLockBytes + 2 * kFormatBytes);
+    if (!fx.lock) return kOutOfMemory;
     uint32_t in = fx.lock;
     uint32_t out = fx.lock + kLockBytes;
     uint32_t in_format = out + kLockBytes;
@@ -494,17 +496,18 @@ uint32_t OpenEffect(PPCContext& ctx, Effect& fx, uint32_t rate, uint32_t frames)
     uint32_t flags = RegistrationFlags(ctx, fx.xapo);
     bool same = fx.in_channels == fx.out_channels;
     fx.in_place = (flags & kInPlaceRequired) || ((flags & kInPlaceSupported) && same);
-    if (uint32_t hr = LockEffect(ctx, fx, rate, frames)) return hr;
     // Preserve VMX alignment of the following output even for 86 mono frames.
     uint32_t in_bytes = (frames * fx.in_channels * 4 + 15u) & ~15u;
     uint32_t out_bytes = fx.in_place ? 0 : frames * fx.out_channels * 4;
     fx.buffers = mem::AllocSystem(kSamplesAt + in_bytes + out_bytes, 128);
+    if (!fx.buffers) return kOutOfMemory;
     uint32_t in = fx.buffers;
     uint32_t out = fx.buffers + kProcessBytes;
     uint32_t samples = fx.buffers + kSamplesAt;
     W32(in + kProcessBuffer, samples);
     W32(out + kProcessBuffer, fx.in_place ? samples : samples + in_bytes);
-    return kOk;
+    // Lock last so PrepareChain can release any failed effect without an unlock.
+    return LockEffect(ctx, fx, rate, frames);
 }
 
 // {count, descriptors}: each effect AddRef'd and locked at the voice's format, null when the chain is empty; on the

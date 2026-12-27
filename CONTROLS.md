@@ -21,6 +21,8 @@ Switch between mouse and controller during play. The prompts follow the last dev
 
 During acrobatic slow motion, aim at a second target while Rubi tracks the first. Use the moves list to check unlocked moves.
 
+When a timed cutscene shows a mouse with its right button highlighted, **right-click once**. On a controller, press **B**. If you see the curved arrow in the Chapter 5 duel on version 0.1, right-click works there too.
+
 ## Menus and controllers
 
 Point and click to select. Use the wheel or arrow keys to move between choices. Enter accepts. Escape or right click goes back. With a controller, use the D-pad or left stick to move, A to choose and B to go back. Center the stick between adjustments. Use **Gameplay** to change the controller layout.

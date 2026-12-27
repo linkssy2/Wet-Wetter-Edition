@@ -20,16 +20,36 @@ namespace {
 std::mutex g_dispatch;
 std::vector<Waiter*> g_waiters;  // every blocked Wait, for SignalChanged
 
-std::mutex g_handles_lock;
-std::unordered_map<uint32_t, ObjectRef> g_handles;
-uint32_t g_next_handle = 0x1000;
-
 std::mutex g_ptr_lock;
 struct PtrEntry {
     ObjectRef obj;
     uint32_t serial;
 };
 std::unordered_map<uint32_t, PtrEntry> g_by_ptr;
+// NtCreate* owns its pool allocation. Unlike guest-initialized headers,
+// indexing these bodies must not keep them alive after the last user exits.
+std::unordered_map<uint32_t, std::weak_ptr<Object>> g_dispatchers;
+struct Dispatcher final : Object {
+    using Object::Object;
+    ~Dispatcher() override {
+        if (!guest) return;
+        {
+            std::lock_guard lock(g_ptr_lock);
+            g_dispatchers.erase(guest);
+        }
+        mem::FreeSystem(guest);
+    }
+};
+struct PointerRef {
+    ObjectRef obj;
+    uint32_t count = 0;
+};
+std::unordered_map<uint32_t, PointerRef> g_references;
+
+std::mutex g_handles_lock;
+std::unordered_map<uint32_t, ObjectRef> g_handles;
+uint32_t g_next_handle = 0x1000;
+
 uint32_t g_serial = 1;
 constexpr uint32_t kStamp = 0x4A424F4Bu;  // written into WaitListHead.Blink of objects the host tracks
 
@@ -124,9 +144,37 @@ void Bind(ObjectRef obj, uint32_t guest) {
     Stamp(guest, serial);
 }
 
+ObjectRef NewDispatcher(ObjType type, uint32_t bytes) {
+    auto obj = std::make_shared<Dispatcher>(type);
+    obj->guest = mem::AllocSystem(bytes);
+    if (!obj->guest) return {};
+    std::lock_guard lock(g_ptr_lock);
+    g_dispatchers[obj->guest] = obj;
+    return obj;
+}
+
+// A guest pointer obtained through ObReferenceObjectByHandle can outlive
+// every handle. Other bindings already have their own lifetime in g_by_ptr.
+void ReferenceDispatcher(const ObjectRef& obj) {
+    std::lock_guard lock(g_ptr_lock);
+    if (!g_dispatchers.contains(obj->guest)) return;
+    auto& ref = g_references[obj->guest];
+    if (!ref.count++) ref.obj = obj;
+}
+
+void DereferenceDispatcher(uint32_t guest) {
+    ObjectRef release;  // final destruction also takes g_ptr_lock
+    std::lock_guard lock(g_ptr_lock);
+    auto it = g_references.find(guest);
+    if (it == g_references.end() || --it->second.count) return;
+    release = std::move(it->second.obj);
+    g_references.erase(it);
+}
+
 ObjectRef FromPointer(uint32_t guest) {
     if (!guest) return nullptr;
     std::lock_guard<std::mutex> lock(g_ptr_lock);
+    if (auto d = g_dispatchers.find(guest); d != g_dispatchers.end()) return d->second.lock();
     auto it = g_by_ptr.find(guest);
     bool stamped = R32(guest + kHeaderWaitBlink) == kStamp;
     if (it != g_by_ptr.end() && stamped && R32(guest + kHeaderWaitFlink) == it->second.serial) return it->second.obj;

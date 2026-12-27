@@ -13,17 +13,26 @@ namespace wet::view {
 namespace {
 std::atomic<float> windowAspect{Native}, active{Native};
 
-// The pause tint and torn paper use the same image program as the HUD.
-// They are large, axis-aligned layers anchored at the top left or top centre.
-bool Backdrop(const uint8_t* matrix) {
+// Full-screen layers share the HUD's image and solid mesh programs.
+bool Backdrop(const uint8_t* matrix, bool solid) {
     if (!matrix) return false;
     auto value = [matrix](int index) {
         uint32_t word;
         std::memcpy(&word, matrix + index * 4, 4);
         return std::bit_cast<float>(__builtin_bswap32(word));
     };
-    return value(0) > 4.e-5f && value(1) == 0 && std::abs(value(7) - 1.f) < .003f &&
-           (std::abs(value(3) + 1.f) < .003f || std::abs(value(3)) < .003f);
+    const float xx = value(0), xy = value(1), x = value(3), y = value(7);
+    // The fade after the countdown overscans both axes. Ordinary HUD meshes
+    // also start near the top left, but do not use this scale and overscan.
+    if (solid) return xy == 0 && std::abs(xx - 6.6375e-5f) < 1.e-7f &&
+                      std::abs(x + 1.01f) < .001f && std::abs(y - 1.0125f) < .001f;
+    // Pause tint and torn paper are anchored at the top left or top centre.
+    if (xx > 4.e-5f && xy == 0 && std::abs(y - 1.f) < .003f &&
+        (std::abs(x + 1.f) < .003f || std::abs(x) < .003f)) return true;
+    // hudFilth draws the same vignette tile at four quarter turns. Keep its
+    // corners and scissor on the scene when the HUD is fitted to a taller view.
+    return std::abs(std::abs(x) - 1.f) < .01f && std::abs(std::abs(y) - 1.f) < .01f &&
+           std::abs(std::max(std::abs(xx), std::abs(xy)) - 1.6974e-5f) < 1.e-7f;
 }
 
 // WET's Scaleform image, mesh, mask and text programs on the final colour
@@ -35,9 +44,10 @@ gpu::Canvas Hud(const gpu::State& s, float aspect) {
         !s.vs || !s.ps || (s.Reg(gpu::kRbSurfaceInfo) & 0x3fff) != 1360 ||
         (s.Reg(gpu::kRbColorInfo) & 0xfff) != 782) return {};
     const auto vs = s.vs->hash, ps = s.ps->hash;
-    if (vs == 0x8BBBFBFE1638E9EEull && ps == 0x7906ECAE2AFB4CF1ull && Backdrop(s.consts)) return {};
-    if (!((vs == 0x8BBBFBFE1638E9EEull && (ps == 0x7906ECAE2AFB4CF1ull || ps == 0x1C3E4445E53E2454ull)) ||
-          (vs == 0xD3F4DABBADE8B2BDull && ps == 0xED6EC6255781CEA6ull) ||
+    const bool image = vs == 0x8BBBFBFE1638E9EEull && ps == 0x7906ECAE2AFB4CF1ull;
+    const bool solid = vs == 0xD3F4DABBADE8B2BDull && ps == 0xED6EC6255781CEA6ull;
+    if ((image || (solid && aspect < Native)) && Backdrop(s.consts, solid)) return {};
+    if (!(image || solid || (vs == 0x8BBBFBFE1638E9EEull && ps == 0x1C3E4445E53E2454ull) ||
           (vs == 0xCE25A556817A852Dull && ps == 0x8A67CC42A8B04494ull) ||
           (vs == 0x755411A1E2A3A6ECull && ps == 0x453BF05C787C3DA8ull))) return {};
     return {std::min(1.f, Native / aspect), std::min(1.f, aspect / Native), 640, 360};

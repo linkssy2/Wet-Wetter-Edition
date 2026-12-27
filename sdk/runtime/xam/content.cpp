@@ -76,9 +76,13 @@ Package ReadPackage(const fs::path& folder) {
     Package p{{}, folder.filename().string()};
     std::error_code ec;
     std::ifstream name(fs::exists(folder / kContentInfo, ec) ? folder / kContentInfo : LegacyName(folder));
+    // Windows writes CRLF metadata. Unix text streams leave the CR in both names.
     std::getline(name, p.display);
+    if (!p.display.empty() && p.display.back() == '\r') p.display.pop_back();
     std::string file;
-    if (std::getline(name, file) && !file.empty()) p.file = file;
+    if (!std::getline(name, file)) return p;
+    if (!file.empty() && file.back() == '\r') file.pop_back();
+    if (!file.empty()) p.file = file;
     return p;
 }
 

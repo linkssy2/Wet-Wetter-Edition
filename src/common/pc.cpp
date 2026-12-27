@@ -71,7 +71,11 @@ uint32_t Top() {
     return top ? top - read(0x834C4908) : 0;
 }
 
-bool GameplayKeys() { return InGame() || State() == 0x6CE8; }
+prompts::Context KeyContext(uint32_t top) {
+    if (top == GameplayState || top == 0x6CE8) return prompts::Context::Gameplay;
+    if (top == 0x56D0) return prompts::Context::Cinematic;
+    return prompts::Context::Menu;
+}
 bool Menu() { return (State() == 0xF0 && Interactive()) || State() == 0x5474 || State() == 0x6DFC || PointerActive(); }
 bool Focused() {
 #ifdef WET_REPLAY
@@ -327,10 +331,11 @@ void Input(int port, input::Pad& pad) {
     static std::mutex poll;
     std::lock_guard lock(poll);
     const auto next = Top();
+    const auto context = KeyContext(next);
     if (state.exchange(next) != next) {
         view::StateChanged(next);
         Reset();
-        prompts::SetGameplay(GameplayKeys());
+        prompts::SetContext(context);
         // The diagnostic runner waits on transitions before posting input.
         LOGR("WET state: %08X", next);
     }
@@ -374,7 +379,7 @@ void Input(int port, input::Pad& pad) {
         auto axis = [&](int16_t& value, bool positive, bool negative) {
             if (positive != negative) value = positive ? 32767 : -32767;
         };
-        if (GameplayKeys()) {
+        if (context == prompts::Context::Gameplay) {
             for (unsigned button = 1; button <= kY; button <<= 1)
                 if ((button & 0xF3FF) && pressed(button)) pad.buttons |= button;
             if (pressed(0x10000)) pad.left_trigger = 255;
@@ -401,7 +406,9 @@ void Input(int port, input::Pad& pad) {
             const bool start = State() == 0x6BCC || (State() == 0xF0 && !Interactive());
             if (active[VK_RETURN] || active[VK_LBUTTON]) pad.buttons |= start ? kStart : kA;
             if (active[VK_SPACE]) pad.buttons |= kA;
-            if (active[VK_ESCAPE] || active[VK_RBUTTON] || active['C']) pad.buttons |= kB;
+            // Interactive cinematics use B for a timed action, not menu Back.
+            if (active[VK_ESCAPE]) pad.buttons |= context == prompts::Context::Cinematic ? kStart : kB;
+            if (active[VK_RBUTTON] || active['C']) pad.buttons |= kB;
             if (active[VK_TAB]) pad.buttons |= kBack;
             if (active['Q']) pad.buttons |= kLeftShoulder;
             if (active['E']) pad.buttons |= kRightShoulder;

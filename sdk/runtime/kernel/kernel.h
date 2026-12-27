@@ -152,6 +152,9 @@ bool CloseHandle(uint32_t handle);
 uint32_t DuplicateHandle(uint32_t handle);
 ObjectRef FromPointer(uint32_t guest);  // dispatcher object in guest memory, created on first use
 void Bind(ObjectRef obj, uint32_t guest);
+ObjectRef NewDispatcher(ObjType type, uint32_t bytes);
+void ReferenceDispatcher(const ObjectRef& obj);
+void DereferenceDispatcher(uint32_t guest);
 ObjectRef FindNamed(const std::string& name);
 void AddNamed(const std::string& name, ObjectRef obj);
 
