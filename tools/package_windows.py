@@ -14,11 +14,13 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools/release"))
-from check_updates import RELEASE, package_root, parse_release, release_info
+from check_updates import RELEASE, package_name, package_root, parse_release, release_info
 from install_update import REQUIRED, owned
 from portable_compile import XEX_SHA1, check_translation
 
-NAME = package_root(release_info(RELEASE)[1])
+VERSION = release_info(RELEASE)[1]
+NAME = package_root(VERSION)
+ARCHIVE = package_name(VERSION, "Windows")
 SUMS = "support/SHA256SUMS"
 PAYLOAD = "support/payload"
 APPS = ("WET Launcher.exe", "Play WET.exe")
@@ -211,7 +213,7 @@ def sums(hashes):
 
 def verify(output, hashes):
     stage = output / NAME
-    archive = output / (NAME + ".zip")
+    archive = output / ARCHIVE
     sha = digest(archive)
     require(archive.with_suffix(".zip.sha256").read_bytes() == sums({archive.name: sha}), "ZIP checksum mismatch")
     expected = hashes | {SUMS: hashlib.sha256(sums(hashes)).hexdigest()}
@@ -235,7 +237,7 @@ def verify(output, hashes):
 
 def package(output, files, hashes):
     output.mkdir(parents=True, exist_ok=True)
-    targets = (NAME, NAME + ".zip", NAME + ".zip.sha256")
+    targets = (NAME, ARCHIVE, ARCHIVE + ".sha256")
     require(not any(os.path.lexists(output / p) for p in targets), "Candidate exists. Choose a fresh --output directory.")
     with tempfile.TemporaryDirectory(prefix=".wet-stage-", dir=output) as folder:
         tmp = Path(folder)

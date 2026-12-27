@@ -40,7 +40,7 @@ python3 -I -B tools/package_appimage.py --archive "$archive" --output "$dist"
 python3 -I -B tools/package_appimage.py --archive "$archive" --output "$dist" --verify
 ```
 
-Stage only the verified `.AppImage`, the Windows ZIP and the source ZIP. Put the three SHA-256 digests in the release notes. Keep the versioned Windows ZIP filename for the 0.1 updater. When changing versions, update the AppImage name in both commands in `recomplauncher.json`.
+Stage only the verified `.AppImage`, the Windows ZIP and the source ZIP. Put the three SHA-256 digests in the release notes. Name the Windows download `Wet-Wetter-Edition-0.1.1-windows.zip` and keep its internal root folder `Wet-Wetter-Edition-0.1.1`. The 0.1.1 updater recognizes the lowercase `-windows.zip` suffix. When changing versions, update the AppImage name in both commands in `recomplauncher.json`.
 
 ## Offline checks
 

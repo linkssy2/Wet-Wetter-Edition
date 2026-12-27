@@ -27,8 +27,18 @@ def package_root(tag):
 
 
 def package_name(tag, platform=PLATFORM, *, qualified=False):
-    suffix = ("-Linux-x86_64" if platform == "Linux" else "-Windows-x64") if qualified else ""
-    return package_root(tag) + suffix + (".tar.gz" if platform == "Linux" else ".zip")
+    root = package_root(tag)
+    if platform == "Linux":
+        return root + ("-Linux-x86_64.tar.gz" if qualified else ".tar.gz")
+    if qualified:
+        return root + "-Windows-x64.zip"
+    return root + ("-windows.zip" if version(tag) >= (0, 1, 1) else ".zip")
+
+
+def package_names(tag):
+    # Keep earlier release names readable. An offer must match exactly one asset.
+    names = (package_name(tag), package_name(tag, qualified=True))
+    return names + (package_root(tag) + ".zip",) if PLATFORM == "Windows" else names
 
 
 def release_info(path):
@@ -106,8 +116,7 @@ def install_asset(release):
     tag = release.get("tag_name")
     if not isinstance(assets, list) or not version(tag):
         return None
-    # 0.1 requires the original filenames. Accept a platform suffix for later releases.
-    wanted = (package_name(tag), package_name(tag, qualified=True))
+    wanted = package_names(tag)
     matches = [a for a in assets if isinstance(a, dict) and a.get("name") in wanted]
     if len(matches) == 1:
         item = matches[0]

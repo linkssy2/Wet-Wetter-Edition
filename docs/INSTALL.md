@@ -6,7 +6,7 @@
 
 Use a writable folder. Keep the original disc image and any existing saves backed up. Check that you have the Xbox 360 base disc with title ID `425307DB`, media ID `666E3BB8`, revision 3. The launcher checks the files before building. Give setup one ISO or a complete extracted disc folder containing `default.xex`.
 
-Download the [Windows ZIP](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1.zip) or [Linux AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage). Compare the output of `Get-FileHash .\Wet-Wetter-Edition-0.1.1.zip -Algorithm SHA256` in PowerShell or `sha256sum Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage` on Linux with the SHA-256 printed in the [release notes](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.1).
+Download the [Windows ZIP](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-windows.zip) or [Linux AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage). Compare the output of `Get-FileHash .\Wet-Wetter-Edition-0.1.1-windows.zip -Algorithm SHA256` in PowerShell or `sha256sum Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage` on Linux with the SHA-256 printed in the [release notes](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.1).
 
 ## RecompLauncher
 
@@ -28,7 +28,7 @@ To use a custom folder on either platform, set `WET_DATA` to the same absolute w
 
 ## Windows
 
-1. Extract `Wet-Wetter-Edition-0.1.1.zip` and open the resulting `Wet-Wetter-Edition-0.1.1` folder. Keep `game`, `support`, `assets`, both executables and `recomplauncher.json` together.
+1. Extract `Wet-Wetter-Edition-0.1.1-windows.zip` and open the resulting `Wet-Wetter-Edition-0.1.1` folder. Keep `game`, `support`, `assets`, both executables and `recomplauncher.json` together.
 2. Put your ISO in `assets` and open **WET Launcher.exe**. To select your files elsewhere, use **Game files → Choose ISO or extracted game** in the launcher.
 3. Select **Install**, then confirm **Install** after verification. Setup prepares Direct3D 12, Direct3D 11 and Vulkan shaders. It also prepares pipelines on supported Direct3D 12 systems.
 4. Choose **Play**. You can use **Play WET.exe** after the first installation. To exit in game, choose **Quit to Desktop** and confirm.
@@ -63,11 +63,17 @@ For later Linux updates, close WET, back up the data folder and replace the AppI
 
 ### Windows from 0.1
 
-Close the game and back up `game/hdd` and `game/settings.toml` before updating. Public updates require no GitHub account or token.
+The 0.1 launcher cannot detect the new `-windows.zip` filename. Make this one-time upgrade manually.
 
-**Did you download an unversioned 0.1 archive?** Those early launchers may look for old filenames or have no update feed. If the launcher cannot find 0.1.1, extract it into a **new folder** and install from your disc. With both launchers and the game closed, copy your backed-up `game/hdd` and `game/settings.toml` into the same locations in the new installation. Keep the old installation until your saves load correctly.
+1. Close WET and the launcher. Back up `game/hdd` and `game/settings.toml` from the 0.1 installation.
+2. Extract `Wet-Wetter-Edition-0.1.1-windows.zip` into a new writable folder. Open `Wet-Wetter-Edition-0.1.1/WET Launcher.exe`.
+3. In **Game files**, choose your original ISO or `default.xex` from the complete old disc folder, usually `assets/installed/disc`. Follow the [Windows installation steps](#windows).
+4. After setup, close the launcher and game. Copy the backed-up `hdd` folder and `settings.toml` into the new installation’s `game` folder or your [custom data folder](#standalone-data).
+5. Launch WET and confirm your campaign and settings are intact before removing the old installation.
 
-**Updating from the versioned 0.1 release** keeps your existing folder, even if its name still ends in `0.1`.
+### Later Windows updates
+
+Starting with 0.1.1, the launcher recognizes the `-windows.zip` filename. Close WET and back up your saves and settings before updating. Public updates require no GitHub account or token.
 
 1. Select **Settings → Check for updates**. The launcher looks for a newer stable build for your platform. Drafts, prereleases and older versions are skipped.
 2. Choose **Install** on the offer. The launcher verifies the downloaded archive against GitHub's SHA-256 digest and checks its file inventory before replacing program files. It then restarts.

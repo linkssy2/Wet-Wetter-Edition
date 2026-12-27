@@ -174,7 +174,11 @@ class ReleaseTests(unittest.TestCase):
     def test_release_filename_and_wrapper_follow_offered_version(self):
         self.assertEqual(check.package_name("v0.1", "Windows"), "Wet-Wetter-Edition-0.1.zip")
         self.assertEqual(check.package_name("0.1", "Linux"), "Wet-Wetter-Edition-0.1.tar.gz")
-        self.assertEqual(check.install_asset(self.release)["name"], "Wet-Wetter-Edition-1.2.0.zip")
+        self.assertEqual(check.package_name("v0.1.1", "Windows"), "Wet-Wetter-Edition-0.1.1-windows.zip")
+        self.assertEqual(check.install_asset(self.release)["name"], "Wet-Wetter-Edition-1.2.0-windows.zip")
+        legacy = "Wet-Wetter-Edition-1.2.0.zip"
+        with patch.dict(self.release["assets"][0], name=legacy):
+            self.assertEqual(check.install_asset(self.release)["name"], legacy)
         qualified = "Wet-Wetter-Edition-1.2.0-Windows-x64.zip"
         with patch.dict(self.release["assets"][0], name=qualified):
             self.assertEqual(check.install_asset(self.release)["name"], qualified)

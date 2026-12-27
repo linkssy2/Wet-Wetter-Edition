@@ -21,7 +21,7 @@ import zlib
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from check_updates import (LIMIT, PLATFORM, api_headers, install_asset, latest_release,
-                           package_name, package_root, release_info, version)
+                           package_name, package_names, package_root, release_info, version)
 
 PAYLOAD = "support/payload/"
 IDENTITY = PAYLOAD + "release.json"
@@ -108,7 +108,7 @@ def inventory(root):
 
 def download(repo, tag, item, target):
     require(repo, "No release feed configured.")
-    require(item.get("name") in (package_name(tag), package_name(tag, qualified=True)))
+    require(item.get("name") in package_names(tag))
     host, path = "github.com", f"/{repo}/releases/download/{tag}/{item['name']}"
     headers = {"User-Agent": f"WET-{PLATFORM}", "Accept-Encoding": "identity"}
     api = api_headers(repo)

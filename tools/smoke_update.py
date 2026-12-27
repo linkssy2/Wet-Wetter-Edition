@@ -20,37 +20,39 @@ import zipfile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke_launcher import (ROOT, TESTS, Process, Startup, check, digest, kernel, post, press,
                             stop, user, windows)
-from smoke_portable import WRAPPER, layout, read, require
-from release.check_updates import package_name
+from smoke_portable import PACKAGE, WRAPPER, layout, read, require
+from release.check_updates import package_name, package_root
 
 
 IDENTITY = "support/payload/release.json"
 CHECKSUMS = "support/SHA256SUMS"
 README = "support/Read me.md"
-PACKAGE = WRAPPER + ".zip"
 APP = "WET Launcher.exe"
 REPO = "linkssy2/Wet-Wetter-Edition"
 
 
 def contents(archive):
     """Check every ZIP entry independently of the updater and keep its expected hashes."""
+    root = archive.stem.removesuffix("-windows")
     with zipfile.ZipFile(archive) as z:
         hashes = {}
         seen = set()
         for entry in z.infolist():
             wrapper, _, name = entry.filename.partition("/")
-            require(wrapper == archive.stem and name.casefold() not in seen and not re.search(r"[\\:]", name)
+            require(wrapper == root and name.casefold() not in seen and not re.search(r"[\\:]", name)
                     and all(part not in ("", ".", "..") for part in name.split("/")),
                     f"Unexpected or duplicate ZIP member {entry.filename}")
             seen.add(name.casefold())
             with z.open(entry) as stream:
                 hashes[name] = file_digest(stream, "sha256").hexdigest()
-        lines = z.read(f"{archive.stem}/{CHECKSUMS}").decode("utf-8").splitlines()
+        lines = z.read(f"{root}/{CHECKSUMS}").decode("utf-8").splitlines()
         expected = {f"{sha}  {name}" for name, sha in hashes.items() if name != CHECKSUMS}
         require(len(lines) == len(expected) and set(lines) == expected, "ZIP inventory differs from contents")
-        meta = json.loads(z.read(f"{archive.stem}/{IDENTITY}"))
+        meta = json.loads(z.read(f"{root}/{IDENTITY}"))
         require(meta["repo"] == REPO and re.fullmatch(r"\d+\.\d+(?:\.\d+)?", meta["version"]),
                 "This local test requires the configured WET release and numeric version")
+        require(root == package_root(meta["version"]) and archive.name == package_name(meta["version"]),
+                "Archive name or inner folder does not match the release version")
         return hashes, meta
 
 
@@ -64,6 +66,7 @@ def fixture(archive, case, report, launchers=None):
     newer = f"{base}.{int(patch) + 1}"
     binaries = {APP, "Play WET.exe"} if launchers else set()
     future = case / "future" / package_name(newer)
+    future_root = package_root(newer)
     future.parent.mkdir()
     with zipfile.ZipFile(archive) as src, zipfile.ZipFile(future, "x", zipfile.ZIP_DEFLATED, compresslevel=3) as dst:
         src.extractall(case)
@@ -78,8 +81,8 @@ def fixture(archive, case, report, launchers=None):
             elif name in binaries:
                 data = (launchers / name).read_bytes()
             sums.append(f"{sha256(data).hexdigest()}  {name}\n")
-            dst.writestr(f"{future.stem}/{name}", data)
-        dst.writestr(f"{future.stem}/{CHECKSUMS}", "".join(sums).encode())
+            dst.writestr(f"{future_root}/{name}", data)
+        dst.writestr(f"{future_root}/{CHECKSUMS}", "".join(sums).encode())
     updated, current = contents(future)
     changed = {name for name in updated if updated[name] != original.get(name)}
     require(changed == {IDENTITY, CHECKSUMS, README} | binaries and original.keys() == updated.keys()

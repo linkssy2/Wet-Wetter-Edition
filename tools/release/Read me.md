@@ -6,10 +6,16 @@ Wet: Wetter Edition 0.1.1 runs on 64-bit Windows. It requires your own WET Xbox 
 
 Back up existing saves before updating. Use **Easy Setup** to select the ISO or complete disc folder, then **Play**. RecompLauncher manages updates. Its `recompdata` directory holds `assets/installed`, `settings.toml`, `hdd`, `cache` and `logs`. Restore your backup after setup if you used a different layout before.
 
+## Moving from standalone 0.1
+
+The 0.1 launcher cannot detect the new `-windows.zip` filename. Close WET and the launcher, then back up `game/hdd` and `game/settings.toml`. Follow the setup steps below in a separate folder. You can use your ISO or the old installation’s `assets/installed/disc/default.xex` if the complete disc is present.
+
+After setup, close WET and the launcher. Copy the backed-up `hdd` folder and `settings.toml` into the new installation’s `game` folder or your custom data folder. Keep the old installation until you confirm your saves load. Starting with 0.1.1, the updater recognizes the new filename for future releases.
+
 ## Standalone first run
 
-1. Extract the entire ZIP to a writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.1` together. To use a separate data folder, set `WET_DATA` to its absolute path before setup and every launch. It uses the same layout as `recompdata`. The steps below assume the default portable layout.
-2. Put one matching ISO in `assets`. Open **WET Launcher.exe** and choose **Install**.
+1. Extract `Wet-Wetter-Edition-0.1.1-windows.zip` to a new writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.1` together. To use a separate data folder, set `WET_DATA` to its absolute path before setup and every launch. It uses the same layout as `recompdata`. The steps below assume the default portable layout.
+2. Open **WET Launcher.exe**. In **Game files**, choose your ISO or `default.xex` from a complete extracted disc folder. You can also put one matching ISO in `assets`. Choose **Install**.
 3. After the disc passes verification, confirm **Install**. Leave the launcher open while it extracts the files, compiles the game and prepares shaders for Direct3D 11, Direct3D 12 and Vulkan. This can take several minutes. The bundled tools run locally.
 4. Select **Play**. For later sessions, **Play WET.exe** opens the installed game directly.
 

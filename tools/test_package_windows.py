@@ -29,6 +29,8 @@ class Metadata(unittest.TestCase):
         self.manager.write_text('{"format":1}')
         self.release.write_text('{"repo":null,"version":"0.1"}')
         stage = self.stage()
+        self.assertTrue((self.root / (package.NAME + "-windows.zip")).is_file())
+        self.assertFalse((self.root / (package.NAME + ".zip")).exists())
         manager = stage / self.manager.name
         release = stage / package.PAYLOAD / "release.json"
         self.assertEqual(manager.read_bytes(), self.manager.read_bytes())
@@ -83,7 +85,7 @@ class Metadata(unittest.TestCase):
         self.release.write_text('{"repo":"example/WET","version":"1.0"}')
         with self.assertRaisesRegex(ValueError, "Duplicate key"):
             self.stage()
-        self.assertFalse((self.root / (package.NAME + ".zip")).exists())
+        self.assertFalse((self.root / package.ARCHIVE).exists())
 
     def test_translation_rejects_one_changed_unit(self):
         names = ("host_bodies.cpp", "ppc_recomp_shared.h", "exports.def",

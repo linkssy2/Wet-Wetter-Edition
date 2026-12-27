@@ -23,7 +23,7 @@ Download **Wet: Wetter Edition 0.1.1** for your platform. On Windows, extract th
 
 | Platform | Download | First run | Direct play |
 | --- | --- | --- | --- |
-| Windows x64 | [Wet-Wetter-Edition-0.1.1.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1.zip) | `WET Launcher.exe` | `Play WET.exe` |
+| Windows x64 | [Wet-Wetter-Edition-0.1.1-windows.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-windows.zip) | `WET Launcher.exe` | `Play WET.exe` |
 | Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage) | Open the AppImage | Add `--play` |
 
 1. Open the launcher. In **Game files**, select your ISO or `default.xex` from a complete, unmodified extracted disc. On Windows you can also put the ISO in `assets`.
@@ -71,7 +71,7 @@ Open **Options → Graphics** from the main menu or while paused. Choose **Apply
 ## Updates and feedback
 
 - **RecompLauncher** manages updates. [Back up your saves before updating and restore them after setup](docs/INSTALL.md#recomplauncher).
-- **Windows** users on 0.1 can choose **Settings → Check for updates → Install**, then **Prepare** after the launcher restarts. See the [manual upgrade steps](docs/INSTALL.md#updates) for early unversioned builds.
+- **Windows** users on 0.1 need to [install the new ZIP in a separate folder and restore their saves](docs/INSTALL.md#windows-from-01). The 0.1 launcher cannot detect the new `-windows.zip` filename.
 - **Linux** users on 0.1 need to [move their saves to the AppImage data folder](docs/INSTALL.md#linux-from-01). The old launcher cannot install an AppImage.
 
 The Windows build has been tested in early combat. Linux checks used WSL and software Vulkan. Physical Linux graphics and audio, Proton and full story progression still need testing.
