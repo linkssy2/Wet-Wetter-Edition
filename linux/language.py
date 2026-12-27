@@ -8,7 +8,7 @@ import tempfile
 LANGUAGES = {0: "Auto", 1: "English", 4: "Français", 3: "Deutsch", 5: "Español", 6: "Italiano"}
 
 
-def _select(game, step):
+def _select(game, step, defaults):
     path = game / "settings.toml"
     if path.is_symlink() or (path.exists() and not path.is_file()):
         raise ValueError("settings.toml must be a regular file.")
@@ -18,7 +18,7 @@ def _select(game, step):
         return "Auto"
     else:
         # Setup preserves an existing settings file, even when language is set before Install.
-        data = (game.parent / "support/payload/config/windows-defaults.txt").read_bytes()
+        data = (defaults or game.parent / "support/payload/config/windows-defaults.txt").read_bytes()
 
     # Edit only the root key written by the game. Keep tables, comments, spacing and line endings.
     text = data.decode("utf-8")
@@ -47,14 +47,14 @@ def _select(game, step):
     return LANGUAGES[value]
 
 
-def game_language(game, step=0):
+def game_language(game, step=0, defaults=None):
     if not game.is_dir() or game.resolve() != game:
         raise ValueError("Check the extracted WET folder.")
     if not step:
-        return _select(game, 0)
+        return _select(game, 0, defaults)
     with os.fdopen(os.open(game / ".wet.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("Close WET or wait for setup to finish.") from None
-        return _select(game, step)
+        return _select(game, step, defaults)

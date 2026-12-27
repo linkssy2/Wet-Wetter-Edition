@@ -26,8 +26,9 @@ def package_root(tag):
     return "Wet-Wetter-Edition-" + tag.removeprefix("v")
 
 
-def package_name(tag, platform=PLATFORM):
-    return package_root(tag) + (".tar.gz" if platform == "Linux" else ".zip")
+def package_name(tag, platform=PLATFORM, *, qualified=False):
+    suffix = ("-Linux-x86_64" if platform == "Linux" else "-Windows-x64") if qualified else ""
+    return package_root(tag) + suffix + (".tar.gz" if platform == "Linux" else ".zip")
 
 
 def release_info(path):
@@ -105,8 +106,9 @@ def install_asset(release):
     tag = release.get("tag_name")
     if not isinstance(assets, list) or not version(tag):
         return None
-    wanted = package_name(tag)
-    matches = [a for a in assets if isinstance(a, dict) and a.get("name") == wanted]
+    # 0.1 requires the original filenames. Accept a platform suffix for later releases.
+    wanted = (package_name(tag), package_name(tag, qualified=True))
+    matches = [a for a in assets if isinstance(a, dict) and a.get("name") in wanted]
     if len(matches) == 1:
         item = matches[0]
         if (item.get("state") == "uploaded" and type(item.get("size")) is int
@@ -118,6 +120,8 @@ def install_asset(release):
 def check():
     if os.environ.get("RECOMPLAUNCHER") == "1":
         return "RecompLauncher manages updates for this installation."
+    if os.environ.get("WET_APPIMAGE") == "1":
+        return "Replace the AppImage to update WET."
     try:
         info = release_info(RELEASE)
     except FileNotFoundError:

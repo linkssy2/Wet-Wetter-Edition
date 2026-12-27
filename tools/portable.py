@@ -17,10 +17,23 @@ import wet_hud
 import wet_menu
 import wet_shaders
 
+def storage(root):
+    """Keep the packaged runtime read-only when a launcher supplies a data folder."""
+    folder = os.getenv("RECOMPLAUNCHER_DATA") or os.getenv("WET_DATA")
+    if not folder:
+        return root / "game", root / "assets"
+    game = Path(folder)
+    # A library can live on a mounted drive. Resolve its parent, then check
+    # the data folder itself and every installation output for redirects.
+    if game.is_absolute() and ".." not in game.parts:
+        game = Path(os.path.realpath(game.parent)) / game.name
+    return game, game / "assets"
+
+
 ROOT = TOOLS.parents[2]
-ASSETS = ROOT / "assets"
-GAME = ROOT / "game"
-HOST = GAME / "WET.exe"
+BUNDLE = ROOT / "game"
+GAME, ASSETS = storage(ROOT)
+HOST = BUNDLE / "WET.exe"
 GUEST = GAME / "WET.dll"
 STAMP = GAME / "compiler/work/WET/built.txt"
 READY = GAME / ".wet-ready.json"
@@ -51,15 +64,35 @@ def cancelled():
 
 
 def local(path):
-    check(path.resolve() == path and path.is_relative_to(ROOT), f"Redirected installation path: {path}")
+    check(path.resolve() == path and (path.is_relative_to(ROOT) or path.is_relative_to(GAME)),
+          f"Redirected installation path: {path}")
     return path
+
+
+def ensure_storage(root, game, assets):
+    if game == root / "game" and assets == root / "assets":
+        return
+    check(game.is_absolute() and game.parent != game and game.resolve() == game and not root.is_relative_to(game) and
+          not any(game.is_relative_to(root / name) for name in ("game", "support", "assets")),
+          "Choose an absolute, separate WET data folder without redirects.")
+    for name in ("assets", "launcher", "logs", "cache", "hdd", "settings.toml", ".wet.lock"):
+        path = game / name
+        check(path.resolve() == path, f"Redirected WET data path: {path}")
+    assets.mkdir(parents=True, exist_ok=True)
+
+
+def pending_update():
+    # Only WET's standalone updater owns the package's preparation marker.
+    return (os.environ.get("RECOMPLAUNCHER") != "1" and os.environ.get("WET_APPIMAGE") != "1"
+            and local(PENDING).exists())
 
 
 def configure_install():
     """Use one data root for the disc and generated assets, including repairs."""
     global DATA, PC, INPUTS
+    ensure_storage(ROOT, GAME, ASSETS)
     DATA = local(ASSETS / "installed")
-    if (not DATA.exists() and local(ASSETS / "disc/default.xex").is_file()
+    if (ASSETS == ROOT / "assets" and not DATA.exists() and local(ASSETS / "disc/default.xex").is_file()
             and (local(READY).is_file() or local(ASSETS / "pc/shader-inputs.dat").is_file())):
         DATA = ASSETS
     prepare.DISC = local(DATA / "disc")
@@ -94,6 +127,7 @@ def package(deep):
     rows = {}
     for line in manifest.read_text(encoding="utf-8").splitlines():
         expected, name = line.split("  ", 1)
+        check((ROOT / name).is_relative_to(ROOT), f"Invalid package entry: {name}")
         check(name not in rows, f"Duplicate package entry: {name}")
         rows[name] = expected
     check({"game/WET.exe", "game/compiler/WET.lib", "game/compiler/config/game.toml",
@@ -249,18 +283,18 @@ def cache_info(name):
 def shaders():
     print("Preparing shaders and local pipelines", flush=True)
     if not inputs_valid():
-        wet_shaders.write_inputs(DATA, INPUTS, helper=local(GAME / "compiler/wet_extract.exe"))
+        wet_shaders.write_inputs(DATA, INPUTS, helper=local(BUNDLE / "compiler/wet_extract.exe"))
         check(inputs_valid(), "Shader source extraction failed. Verify your disc and retry.")
     cancelled()
     for name in (*SHADERS, PIPELINES):
         local(GAME / "cache" / name)
     env = {k: v for k, v in os.environ.items() if k not in ("WET_DIAGNOSTICS", "WET_GITHUB_TOKEN")}
-    with subprocess.Popen([HOST, "--prepare-shaders"], cwd=GAME, env=env,
+    with subprocess.Popen([HOST, "--prepare-shaders"], cwd=BUNDLE, env=env,
                           stdout=subprocess.PIPE, text=True, creationflags=subprocess.CREATE_NO_WINDOW) as proc:
         for line in proc.stdout:
             print(line.rstrip(), flush=True)
     cancelled()
-    check(proc.returncode in (0, 2), "Shader preparation failed. Check game/logs/shader-preparation.log and retry.")
+    check(proc.returncode in (0, 2), f"Shader preparation failed. Check {GAME / 'logs/shader-preparation.log'} and retry.")
     records = {name: cache_info(name) for name in SHADERS}
     if proc.returncode == 0:
         records[PIPELINES] = cache_info(PIPELINES)
@@ -270,7 +304,7 @@ def shaders():
 
 
 def ready(files, identity, deep):
-    check(not local(PENDING).exists(), "Choose Prepare in WET Launcher to finish the update.")
+    check(not pending_update(), "Choose Prepare in WET Launcher to finish the update.")
     record = receipt()
     check(current(record, identity), "WET game code is missing or stale. Run Install again.")
     check(digest(prepare.DISC / "default.xex") == files["default.xex"][1], "Verify the WET disc in Game files.")
@@ -319,7 +353,8 @@ def install(files, identity, chosen):
     record = {"package": identity, "guest": digest(GUEST), "cache": cache}
     atomic(READY, json.dumps(record, indent=2).encode("ascii"))
     local(RESUME).unlink(missing_ok=True)
-    local(PENDING).unlink(missing_ok=True)
+    if pending_update():
+        PENDING.unlink()
     progress(1, "WET is ready")
 
 
@@ -329,7 +364,7 @@ def main():
     parser.add_argument("--game")
     args = parser.parse_args()
     check(TOOLS == ROOT / "support/payload/tools", "Run the portable installer from the extracted WET package.")
-    check(not (GAME / "assets").exists(), "Move the extra game/assets folder before continuing.")
+    check(not (BUNDLE / "assets").exists(), "Move the extra game/assets folder before continuing.")
     configure_install()
     files = prepare.manifest()
     if args.action == "verify-source":

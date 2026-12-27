@@ -104,14 +104,38 @@ class Portable(unittest.TestCase):
         assets, game = self.root / "assets", self.root / "game"
         assets.mkdir()
         game.mkdir()
-        self.enterContext(patch.dict(os.environ, WET_CANCEL_FILE=""))
+        self.enterContext(patch.dict(os.environ, WET_CANCEL_FILE="", RECOMPLAUNCHER="", WET_APPIMAGE="",
+                                     RECOMPLAUNCHER_DATA="", WET_DATA=""))
         self.enterContext(patch.object(prepare, "DISC", prepare.DISC))
-        self.enterContext(patch.multiple(portable, ROOT=self.root, ASSETS=assets, GAME=game,
-            DATA=None, PC=None, INPUTS=None, HOST=game / "WET.exe", GUEST=game / "WET.dll",
-            STAMP=game / "built.txt", READY=game / ".wet-ready.json", RESUME=game / ".wet-compiled.json",
-            PENDING=game / ".prepare-required"))
-        portable.configure_install()
+        self.configure()
         self.data, self.files = image()
+
+    def configure(self):
+        game, assets = portable.storage(self.root)
+        bundle = self.root / "game"
+        self.enterContext(patch.multiple(portable, ROOT=self.root, ASSETS=assets, GAME=game, BUNDLE=bundle,
+            DATA=None, PC=None, INPUTS=None, HOST=bundle / "WET.exe", GUEST=game / "WET.dll",
+            STAMP=game / "built.txt", READY=game / ".wet-ready.json", RESUME=game / ".wet-compiled.json",
+            PENDING=self.root / "support/.prepare-required"))
+        portable.configure_install()
+
+    def test_data_folder_validation_and_update_ownership(self):
+        for invalid in ("relative", self.root, self.root / "game", self.root / "support/trap",
+                        self.root / "assets/installed", self.root / "path/../game"):
+            with self.subTest(path=invalid), patch.dict(os.environ, WET_DATA=str(invalid)):
+                with self.assertRaisesRegex(ValueError, "separate WET data"):
+                    portable.ensure_storage(self.root, *portable.storage(self.root))
+        game = self.root / "custom"
+        self.enterContext(patch.dict(os.environ, WET_DATA=str(game)))
+        self.configure()
+        self.assertEqual(portable.GAME, game)
+        self.assertEqual(prepare.DISC, game / "assets/installed/disc")
+        portable.PENDING.parent.mkdir()
+        portable.PENDING.touch()
+        self.assertTrue(portable.pending_update())
+        for flag in ("WET_APPIMAGE", "RECOMPLAUNCHER"):
+            with patch.dict(os.environ, {flag: "1"}):
+                self.assertFalse(portable.pending_update())
 
     def test_nested_and_legacy_roots(self):
         assets = portable.ASSETS
@@ -161,6 +185,26 @@ class Portable(unittest.TestCase):
         self.assertEqual((portable.GAME / "settings.toml").read_bytes(), b"user")
 
     def test_managed_rebuild_without_original_copy(self):
+        self.managed_rebuild()
+
+    def test_relocated_managed_rebuild(self):
+        data = self.root / "RecompLauncher data"
+        ignored = self.root / "standalone"
+        self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER_DATA=str(data), WET_DATA=str(ignored)))
+        (portable.GAME / "settings.toml").write_bytes(b"original")
+        (portable.ASSETS / "old.iso").write_bytes(self.data)
+        self.configure()
+        self.assertEqual(portable.GAME, data)
+        self.assertEqual(portable.PC, data / "assets/installed/pc/lu0")
+        with self.assertRaisesRegex(ValueError, "Place your WET ISO"):
+            portable.source(self.files, None)
+        self.managed_rebuild()
+        self.assertTrue((data / "assets/installed/disc/default.xex").is_file())
+        self.assertFalse(ignored.exists())
+        self.assertEqual((portable.BUNDLE / "settings.toml").read_bytes(), b"original")
+        self.assertEqual({p.name for p in portable.BUNDLE.iterdir()}, {"WET.exe", "settings.toml"})
+
+    def managed_rebuild(self):
         self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER="1"))
         output = self.enterContext(patch("sys.stdout", new_callable=io.StringIO))
         iso = self.root / "WET disc.iso"

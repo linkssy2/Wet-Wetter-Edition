@@ -97,6 +97,8 @@ namespace Wet
         static int Portable(string root, bool handoff)
         {
             Environment.SetEnvironmentVariable("RECOMPLAUNCHER", null);
+            Environment.SetEnvironmentVariable("RECOMPLAUNCHER_DATA", null);
+            Environment.SetEnvironmentVariable("WET_DATA", null);
             string payload = Path.Combine(root, @"support\payload");
             Directory.CreateDirectory(Path.Combine(payload, "python"));
             Directory.CreateDirectory(Path.Combine(payload, "tools"));
@@ -205,6 +207,21 @@ namespace Wet
         {
             Assert(Runtime.Portable && Runtime.Game == Path.Combine(root, "game"), "portable detection");
             Assert(Runtime.Data == Path.Combine(root, @"support\launcher"), "portable preferences");
+            Assert(Runtime.Storage == Runtime.Game && !Runtime.Relocated, "default storage");
+            string custom = Path.Combine(root, "Custom data");
+            string managed = Path.Combine(root, "Managed data");
+            Environment.SetEnvironmentVariable("WET_DATA", custom);
+            Assert(Runtime.StorageFolder() == custom, "custom storage");
+            Environment.SetEnvironmentVariable("RECOMPLAUNCHER_DATA", managed + "\\");
+            Assert(Runtime.StorageFolder() == managed && Directory.Exists(managed), "managed storage takes priority");
+            foreach (string invalid in new[] { "relative", root, Runtime.Game, Runtime.Payload })
+            {
+                Environment.SetEnvironmentVariable("RECOMPLAUNCHER_DATA", invalid);
+                try { Runtime.StorageFolder(); throw new Exception("Accepted invalid storage: " + invalid); }
+                catch (InvalidDataException) { }
+            }
+            Environment.SetEnvironmentVariable("RECOMPLAUNCHER_DATA", null);
+            Environment.SetEnvironmentVariable("WET_DATA", null);
             Assert(Runtime.Ready() == "Missing installation", "helpful readiness failure");
             Assert(PlayShortcut.Main(new[] { "launch" }) != 0, "managed launch rejects missing installation");
             Assert(PlayShortcut.Main(new[] { "prepare", "--game=bad" }) != 0, "bad managed source");

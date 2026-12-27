@@ -11,8 +11,8 @@ namespace Wet
 {
     internal static class Runtime
     {
+        static Runtime() { } // Resolve data paths on first access inside the startup error handler.
 #if TESTING
-        static Runtime() { } // The fixture creates the portable tree before first access.
         internal static readonly string Root = Environment.GetCommandLineArgs()[1];
 #else
         internal static readonly string Root = Path.GetDirectoryName(typeof(Runtime).Assembly.Location);
@@ -28,28 +28,68 @@ namespace Wet
         internal static readonly string LauncherRoot = Portable ? Payload : Path.Combine(Root, "launcher");
 #endif
 #if TESTING
-        internal static readonly string Data = Portable ? Path.Combine(Root, @"support\launcher") :
+        static readonly string DefaultData = Portable ? Path.Combine(Root, @"support\launcher") :
             Path.GetDirectoryName(typeof(Runtime).Assembly.Location);
 #else
-        internal static readonly string Data = Path.Combine(Root, Portable ? @"support\launcher" : @"out\launcher");
+        static readonly string DefaultData = Path.Combine(Root, Portable ? @"support\launcher" : @"out\launcher");
 #endif
         internal static readonly string Game = Path.Combine(Root, Portable ? "game" : @"out\build\release");
-        static readonly string Assets = Path.Combine(Root, "assets");
+        internal static readonly string Storage = StorageFolder();
+        internal static readonly bool Relocated = Storage != Game;
+        internal static readonly string Data = Relocated ? Path.Combine(Storage, "launcher") : DefaultData;
+        static readonly string Assets = Path.Combine(Relocated ? Storage : Root, "assets");
         static readonly string Installed = Path.Combine(Assets, "installed");
+
+        internal static string StorageFolder()
+        {
+#if !SHIPPING
+            if (!Portable) return Game;
+#endif
+            string path = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
+            if (String.IsNullOrEmpty(path)) path = Environment.GetEnvironmentVariable("WET_DATA");
+            if (String.IsNullOrEmpty(path)) return Game;
+            path = path.Replace('/', '\\').TrimEnd('\\');
+            const StringComparison compare = StringComparison.OrdinalIgnoreCase;
+            if (!String.Equals(Path.GetFullPath(path), path, compare) ||
+                String.Equals(Path.GetPathRoot(path).TrimEnd('\\'), path, compare) ||
+                (Root + "\\").StartsWith(path + "\\", compare) ||
+                new[] { "game", "support", "assets" }.Any(name =>
+                    (path + "\\").StartsWith(Path.Combine(Root, name) + "\\", compare)))
+                throw new InvalidDataException("Choose an absolute, separate WET data folder without redirects.");
+
+            CheckDataPath(path);
+            foreach (string name in new[] { "assets", "launcher", "logs", "cache", "hdd", "settings.toml",
+                                             @"launcher\preferences.ini", @"launcher\setup.log", @"launcher\updates.log" })
+                CheckDataPath(Path.Combine(path, name));
+            Directory.CreateDirectory(path);
+            return path;
+        }
+
+        static void CheckDataPath(string path)
+        {
+            try
+            {
+                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException("Redirected WET data path: " + path);
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+        }
+
         // Re-evaluate after setup. A loose disc folder by itself is a source, not a prior install.
         internal static string Disc
         {
             get
             {
                 string legacy = Path.Combine(Assets, "disc");
-                if (!Portable || (!Directory.Exists(Installed) && File.Exists(Path.Combine(legacy, "default.xex")) &&
+                if (!Portable || (!Relocated && !Directory.Exists(Installed) && File.Exists(Path.Combine(legacy, "default.xex")) &&
                     (File.Exists(Path.Combine(Game, ".wet-ready.json")) ||
                      File.Exists(Path.Combine(Assets, @"pc\shader-inputs.dat"))))) return legacy;
                 return Path.Combine(Installed, "disc");
             }
         }
-        internal static readonly string Logs = Path.Combine(Game, "logs");
-        internal static readonly string Saves = Path.Combine(Game, @"hdd\hdd\Content");
+        internal static readonly string Logs = Path.Combine(Storage, "logs");
+        internal static readonly string Saves = Path.Combine(Storage, @"hdd\hdd\Content");
         internal static readonly string Preferences = Path.Combine(Data, "preferences.ini");
         const string Exe = "WET.exe";
 #if !SHIPPING

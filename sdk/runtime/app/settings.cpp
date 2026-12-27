@@ -1,4 +1,4 @@
-// the settings file beside the exe
+// Portable or launcher-managed settings.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -19,11 +19,13 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "audio/xaudio2.h"
 #include "core/atomic_file.h"
 #include "core/log.h"
@@ -34,10 +36,11 @@ namespace app {
 namespace {
 
 const char* kModes[] = {"fullscreen", "borderless", "windowed"};
+bool big_picture_override = false;
 const char* kRenderers[] = {"d3d11", "d3d12", "vulkan"};  // by Renderer
 bool displayPreview = false;
 
-std::filesystem::path File() { return ExeDir() / kGame.settings; }
+std::filesystem::path File() { return StorageDir() / kGame.settings; }
 
 #ifdef _WIN32
 bool OnWine() { return GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "wine_get_version") != nullptr; }
@@ -136,6 +139,12 @@ void Load() {
     std::string mode = t["display_mode"].value_or(std::string(kModes[uint32_t(s.display_mode)]));
     for (uint32_t i = 0; i < 3; i++)
         if (mode == kModes[i]) s.display_mode = DisplayMode(i);
+    // Use the whole screen on a TV without changing the desktop preference.
+    const char* launcher = std::getenv("RECOMPLAUNCHER");
+    const char* ui = std::getenv("RECOMPLAUNCHER_MODE");
+    big_picture_override = s.display_mode == DisplayMode::Windowed && launcher &&
+                           std::string_view(launcher) == "1" && ui && std::string_view(ui) == "bigpicture";
+    if (big_picture_override) s.display_mode = DisplayMode::Borderless;
     s.width = t["width"].value_or(s.width);
     s.height = t["height"].value_or(s.height);
     s.render_percent = t["render_percent"].value_or(s.render_percent);
@@ -175,7 +184,9 @@ namespace {
 
 toml::table Table(toml::table existing = {}) {
     const Settings& s = Get();
-    toml::table t{{"display_mode", kModes[uint32_t(s.display_mode)]},
+    const auto saved_mode = big_picture_override && s.display_mode == DisplayMode::Borderless
+                              ? DisplayMode::Windowed : s.display_mode;
+    toml::table t{{"display_mode", kModes[uint32_t(saved_mode)]},
                   {"width", int64_t(s.width)},
                   {"height", int64_t(s.height)},
                   {"render_percent", int64_t(s.render_percent)},
@@ -241,7 +252,14 @@ bool Save() {
         }
         std::ostringstream out;
         out.exceptions(std::ios::badbit | std::ios::failbit);
-        out << Table(std::move(existing)) << '\n';
+        out << "# Wet: Wetter Edition. Close the game before editing. Use Options to change settings in game.\n"
+               "# display_mode accepts windowed, borderless or fullscreen. Set width and height to 0 for desktop size.\n"
+               "# render_percent scales internal resolution. fps_cap of 0 removes the frame limit.\n"
+               "# audio_output uses 0 for auto, 1 for stereo, 2 for 5.1, 3 for mono and 4 for expanded 7.1.\n"
+               "# controller_prompts uses 0 for auto, 1 for Xbox, 2 for PlayStation and 3 for Switch.\n"
+               "# controller_swap_ab and controller_swap_xy swap gameplay buttons, including timed prompts.\n"
+               "# mouse_sensitivity is a percentage. Enable mouse_invert_y to reverse vertical look.\n"
+            << Table(std::move(existing)) << '\n';
         atomic_file::Replace(file, out.str());
         return true;
     } catch (const std::exception& e) {

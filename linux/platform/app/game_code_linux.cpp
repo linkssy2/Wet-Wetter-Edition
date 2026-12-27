@@ -1,4 +1,5 @@
 #include "app/app.h"
+#include "app/storage.h"
 #include "cpu/dispatch.h"
 #include "kernel/crypto.h"
 #include <cstdio>
@@ -21,12 +22,12 @@ std::string Sha1(const std::vector<uint8_t>& data) {
 }
 
 bool FindGame(GameFiles& game) {
-    return kGame.find_game(ExeDir().parent_path() / "assets", game);
+    return kGame.find_game((StorageOverride().empty() ? ExeDir().parent_path() : StorageDir()) / "assets", game);
 }
 
 bool PrepareGameCode(const GameFiles& game) {
     // The verified disc entry point matches config/game.toml.
     return Sha1(game.xex) == kImageSha1 &&
-           dispatch::Load(ExeDir() / "WET.so", "", 0x8303B668, nullptr);
+           dispatch::Load(StorageDir() / "WET.so", "", 0x8303B668, nullptr);
 }
 }  // namespace app

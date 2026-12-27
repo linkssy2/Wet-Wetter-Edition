@@ -49,7 +49,7 @@ class ReleaseTests(unittest.TestCase):
         update.extract(io.BytesIO(package("1.1.0", {"support/payload/old.py": b"old"})), self.base, "v1.1.0")
         self.identity = self.base / update.IDENTITY
         self.enterContext(patch.object(check, "RELEASE", self.identity))
-        self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER="0", WET_GITHUB_TOKEN="",
+        self.enterContext(patch.dict(os.environ, RECOMPLAUNCHER="0", WET_APPIMAGE="0", WET_GITHUB_TOKEN="",
                                      WET_CANCEL_FILE=""))
 
     def test_offline_and_managed(self):
@@ -61,6 +61,10 @@ class ReleaseTests(unittest.TestCase):
             self.identity.write_text('{"repo":"example/game","version":"1.0"}')
             os.environ["RECOMPLAUNCHER"] = "1"
             self.assertIn("RecompLauncher", check.check())
+            os.environ.update(RECOMPLAUNCHER="0", WET_APPIMAGE="1")
+            self.assertIn("AppImage", check.check())
+            with patch.object(sys, "argv", ["install_update.py", "--install", TAG]), self.assertRaisesRegex(ValueError, "AppImage"):
+                update.main()
             network.assert_not_called()
 
     def test_offline_build_has_no_test_transport(self):
@@ -171,6 +175,12 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(check.package_name("v0.1", "Windows"), "Wet-Wetter-Edition-0.1.zip")
         self.assertEqual(check.package_name("0.1", "Linux"), "Wet-Wetter-Edition-0.1.tar.gz")
         self.assertEqual(check.install_asset(self.release)["name"], "Wet-Wetter-Edition-1.2.0.zip")
+        qualified = "Wet-Wetter-Edition-1.2.0-Windows-x64.zip"
+        with patch.dict(self.release["assets"][0], name=qualified):
+            self.assertEqual(check.install_asset(self.release)["name"], qualified)
+        self.assertEqual(check.package_name(TAG, "Linux", qualified=True), "Wet-Wetter-Edition-1.2.0-Linux-x86_64.tar.gz")
+        with patch.dict(self.release, assets=self.release["assets"] + [dict(self.release["assets"][0], name=qualified)]):
+            self.assertIsNone(check.install_asset(self.release))
         for item in ("Wet-Wetter-Edition-1.1.0.zip", "Wet-Wetter-Edition-1.2.0.tar.gz",
                      "Wet-Wetter-Edition-Source-1.2.0.zip", "WET-Windows.zip"):
             with patch.dict(self.release["assets"][0], name=item):

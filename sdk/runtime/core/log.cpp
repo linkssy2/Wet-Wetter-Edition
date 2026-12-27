@@ -24,6 +24,32 @@ static auto g_start = std::chrono::steady_clock::now();
 
 #if WET_SHIPPING
 static bool g_preparing = false;
+
+// Rotate only on the first actual write. Quiet runs and relaunches leave history alone.
+static FILE* OpenReport() {
+    std::error_code ec;
+    fs::path path(g_path);
+    const auto type = fs::symlink_status(path, ec).type();
+    if (type != fs::file_type::regular && type != fs::file_type::not_found) return nullptr;
+    if (!g_append && !g_preparing && type == fs::file_type::regular) {
+        auto archive = [&](int n) {
+            return path.parent_path() / (path.stem().string() + "." + std::to_string(n) + ".log");
+        };
+        for (int i = 3; i > 0; --i) {
+            const auto source = i == 1 ? path : archive(i - 1);
+            const auto target = archive(i);
+            const auto from = fs::symlink_status(source, ec).type();
+            if (from == fs::file_type::not_found) continue;
+            const auto to = fs::symlink_status(target, ec).type();
+            if (from != fs::file_type::regular ||
+                (to != fs::file_type::regular && to != fs::file_type::not_found)) break;
+            fs::rename(source, target, ec);
+            if (ec) break;
+        }
+    }
+    // If rotation failed, preserve the previous report by appending.
+    return std::fopen(g_path.c_str(), g_preparing && !g_append ? "w" : "a");
+}
 #endif
 
 bool ReportsEnabled() {
@@ -98,7 +124,11 @@ void Write(Level lv, const char* fmt, ...) {
     std::lock_guard<std::mutex> lock(g_mutex);
 #if BODYCOUNT_SHIPPING || WET_SHIPPING
     // No empty log for successful sessions. The compiler shares this directory.
+#if WET_SHIPPING
+    if (!g_file && !g_path.empty()) g_file = OpenReport();
+#else
     if (!g_file && !g_path.empty()) g_file = std::fopen(g_path.c_str(), g_append ? "a" : "w");
+#endif
 #endif
     char line[4300];
     int n = kVerbose ? std::snprintf(line, sizeof(line), "[%9.3f] [%s] [t%04zx] %s\n", t, names[int(lv)], size_t(tid), msg)

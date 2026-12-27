@@ -38,6 +38,7 @@
 #include <unordered_set>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "core/log.h"
 #include "gpu/compiler.h"
 
@@ -566,7 +567,7 @@ bool LatchSettings() {
     Latched now{s.custom_textures, s.dump_textures && !diag::kShipping, s.texture_dump_format};
     if (now == g.set) return false;
     g.set = now;
-    fs::path root = app::ExeDir() / "textures";
+    fs::path root = app::StorageDir() / "textures";
     g.pack_dir = root / "replacement";
     if (now.dumping) {
         g.dump_dir = root / "dumps";

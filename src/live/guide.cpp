@@ -11,6 +11,7 @@
 #include <string_view>
 #include "guide.h"
 #include "app/app.h"
+#include "app/storage.h"
 #include "core/input.h"
 #include "gpu/backend.h"
 #include "xam/xam.h"
@@ -48,7 +49,7 @@ void Window(void*) {
     rexglue_guide::Config config;
     config.title_name = "WET";
     const int instance = app::Instance();
-    config.data_dir = app::ExeDir() / (instance > 1 ? "hdd" + std::to_string(instance) : "hdd") / "rexliveless";
+    config.data_dir = app::StorageDir() / (instance > 1 ? "hdd" + std::to_string(instance) : "hdd") / "rexliveless";
     config.sign_in_at_startup = [] { return false; };
     config.create_texture = [](uint32_t width, uint32_t height, const uint8_t* rgba) {
         return ImTextureID(gpu::CreateUiTexture(width, height, rgba));

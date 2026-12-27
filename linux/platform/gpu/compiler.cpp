@@ -35,6 +35,7 @@
 #include <unordered_map>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "core/log.h"
 
 namespace gpu {
@@ -296,7 +297,7 @@ size_t Index(Shaders& s) {
 // under s.lock, at the first look
 void Open(Shaders& s) {
     s.opened = true;
-    std::filesystem::path path = app::ExeDir() / "cache" / kShaderFiles[size_t(s.target)];
+    std::filesystem::path path = app::StorageDir() / "cache" / kShaderFiles[size_t(s.target)];
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
 #ifdef _WIN32

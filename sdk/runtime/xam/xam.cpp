@@ -8,6 +8,7 @@
 #include <set>
 
 #include "app/app.h"
+#include "app/storage.h"
 
 namespace xam {
 
@@ -231,7 +232,7 @@ bool g_launch_read = false;
 
 std::filesystem::path LaunchFile() {
     std::string suffix = app::Instance() ? std::to_string(app::Instance()) : std::string();
-    return app::ExeDir() / ("launch" + suffix + ".bin");
+    return app::StorageDir() / ("launch" + suffix + ".bin");
 }
 
 // what the previous image left, read once; caller holds g_launch_lock

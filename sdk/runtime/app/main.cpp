@@ -20,6 +20,7 @@
 #include <backends/imgui_impl_win32.h>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "core/diag.h"
 #include "core/input.h"
 #include "core/log.h"
@@ -53,7 +54,7 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
         }
         kernel::LogGuestStack(*t->ctx, 64);
     }
-    auto dir = ExeDir() / "CrashDumps";
+    auto dir = StorageDir() / "CrashDumps";
     CreateDirectoryW(dir.c_str(), nullptr);
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -282,8 +283,9 @@ void Pace() {
 }  // namespace app
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR command, int) {
+    if (!app::StorageValid()) return 2;
     if (command && std::wcscmp(command, L"--prepare-shaders") == 0) {
-        logx::Init((app::ExeDir() / "logs").string(), "shader-preparation", false);
+        logx::Init((app::StorageDir() / "logs").string(), "shader-preparation", false);
         int result = app::PrepareShaders();
         if (result == 1) LOGE("Shader preparation failed. Check the shader files and cache directory permissions.");
         logx::Flush();
@@ -297,7 +299,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR command, int) {
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
-    logx::Init((app::ExeDir() / "logs").string(), log, relaunched);
+    logx::Init((app::StorageDir() / "logs").string(), log, relaunched);
     app::Load();
     if (app::kGame.init) app::kGame.init();
     if (logx::ReportsEnabled()) {
@@ -347,7 +349,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR command, int) {
     std::wstring hdd = app::Instance() > 1 ? L"hdd" + std::to_wstring(app::Instance()) : L"hdd";
     if (app::Instance())
         SetWindowTextW(app::g_hwnd, (std::wstring(app::kGame.title) + L" [" + std::to_wstring(app::Instance()) + L"]").c_str());
-    if (!kernel::Boot(game.xex, game.update, IMAGE_XEX, game.dir.string(), (app::ExeDir() / hdd).string())) {
+    if (!kernel::Boot(game.xex, game.update, IMAGE_XEX, game.dir.string(), (app::StorageDir() / hdd).string())) {
         MessageBoxW(app::g_hwnd, L"The game failed to start, see the log in the logs folder.", app::kGame.short_title,
                     MB_ICONERROR);
         return 1;

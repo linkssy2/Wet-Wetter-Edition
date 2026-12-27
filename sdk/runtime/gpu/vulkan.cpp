@@ -36,6 +36,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "backends/imgui_impl_vulkan.h"
 #ifdef _WIN32
 #include "backends/imgui_impl_win32.h"
@@ -1658,7 +1659,7 @@ bool VulkanBackend::InitUi() {
 // cache\pipelines_vulkan.bin: the driver's own header names the device and driver it is for, a stale one it ignores
 void VulkanBackend::LoadPipelineCache() {
     std::vector<char> data;
-    std::filesystem::path path = app::ExeDir() / "cache" / "pipelines_vulkan.bin";
+    std::filesystem::path path = app::StorageDir() / "cache" / "pipelines_vulkan.bin";
     if (std::ifstream in{path, std::ios::binary}) data.assign(std::istreambuf_iterator<char>(in), {});
     VkPipelineCacheCreateInfo ci{VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO};
     ci.initialDataSize = data.size();
@@ -1684,7 +1685,7 @@ void VulkanBackend::SavePipelineCache(bool wait) {
     auto write = [data, size] {
         static std::mutex writing;
         std::lock_guard lock(writing);
-        std::filesystem::path dir = app::ExeDir() / "cache";
+        std::filesystem::path dir = app::StorageDir() / "cache";
         std::error_code ec;
         std::filesystem::create_directories(dir, ec);
         std::filesystem::path tmp = dir / "pipelines_vulkan.tmp";
@@ -3992,7 +3993,7 @@ void VulkanBackend::ApplySettings() {
 void VulkanBackend::StartCapture() {
     // without XEX_CAPTURE_DIR, beside the exe
     std::filesystem::path root = diag::CaptureDir();
-    if (root.empty()) root = app::ExeDir() / "captures";
+    if (root.empty()) root = app::StorageDir() / "captures";
     cap_dir_ = root / ("frame_" + std::to_string(presents_));
     std::error_code ec;
     std::filesystem::create_directories(cap_dir_, ec);

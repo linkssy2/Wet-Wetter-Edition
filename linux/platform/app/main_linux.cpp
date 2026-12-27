@@ -1,6 +1,7 @@
 // Native SDL host. All window/event operations stay on this thread; guest code
 // sees cached focus/size state and posts requests through SDL's event queue.
 #include "app/app.h"
+#include "app/storage.h"
 #include "app/host_window.h"
 #include "common/settings.h"
 #include "core/input.h"
@@ -160,10 +161,11 @@ void HostUiNewFrame() {
 }
 
 int main(int argc,char** argv) {
+    if (!app::StorageValid()) return 2;
     if(argc==2 && !std::strcmp(argv[1],"--prepare-shaders")) {
         // Setup runs before a window, display or Vulkan driver is needed.
-        logx::Init(app::ExeDir()/"logs","shader-preparation");
-        return app::kGame.prepare_shaders(app::ExeDir().parent_path()/"assets");
+        logx::Init(app::StorageDir()/"logs","shader-preparation");
+        return app::kGame.prepare_shaders((app::StorageOverride().empty() ? app::ExeDir().parent_path() : app::StorageDir()) / "assets");
     }
     if(argc==2 && !std::strcmp(argv[1],"--check")) {
         app::GameFiles game;
@@ -183,7 +185,7 @@ int main(int argc,char** argv) {
         }
     }
     auto log=std::string(app::kGame.log);if(app::Instance()>1)log+="-"+std::to_string(app::Instance());
-    logx::Init(app::ExeDir()/"logs",log,relaunched);
+    logx::Init(app::StorageDir()/"logs",log,relaunched);
     if(!SDL_Init(SDL_INIT_VIDEO|SDL_INIT_EVENTS)){LOGE("SDL: %s",SDL_GetError());return 1;}
     app::ObserveDesktop(SDL_GetPrimaryDisplay());
     app::Load();
@@ -215,7 +217,7 @@ int main(int argc,char** argv) {
     if(!ImGui_ImplSDL3_InitForVulkan(app::window)){app::Error("The native UI could not start.");return 1;}
     ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual,nullptr,0);
     input::Init();if(app::kGame.window)app::kGame.window(app::window);
-    auto portable=app::ExeDir()/(app::Instance()>1?"hdd"+std::to_string(app::Instance()):"hdd"),data=portable;
+    auto portable=app::StorageDir()/(app::Instance()>1?"hdd"+std::to_string(app::Instance()):"hdd"),data=portable;
     if(!kernel::Boot(game.xex,game.update,IMAGE_XEX,game.dir.string(),data.string())){
         const std::string message="The game failed to start. Check the installation and error log.";
         app::Error(message.c_str());return 1;}

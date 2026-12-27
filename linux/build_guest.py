@@ -27,7 +27,7 @@ def check_elf(path, *, shared=False):
         raise ValueError(f"Invalid Linux x86-64 binary {path.name}.")
 
 
-def compile_guest(game: Path, xex: Path):
+def compile_guest(game: Path, xex: Path, dest: Path):
     kit = game / "compiler"
     for path in (kit / "xex_recomp", kit / "clang++", kit / "ld.lld"):
         if path.resolve() != path or not path.is_file() or not os.access(path, os.X_OK):
@@ -35,10 +35,10 @@ def compile_guest(game: Path, xex: Path):
         check_elf(path)
     if xex.stat().st_size != 22364160 or hashlib.sha256(xex.read_bytes()).hexdigest() != XEX_SHA256:
         raise ValueError("Expected WET's supported base disc default.xex.")
-    log = game / "logs/compile.log"
+    log = dest.parent / "logs/compile.log"
     if log.resolve() != log:
         raise ValueError("Redirected WET compiler log.")
-    with TemporaryDirectory(dir=game, prefix=".wet-build-") as temp:
+    with TemporaryDirectory(dir=dest.parent, prefix=".wet-build-") as temp:
         work = Path(temp)
 
         def run(label, args):
@@ -86,4 +86,4 @@ def compile_guest(game: Path, xex: Path):
         module = work / "WET.so"
         check_elf(module, shared=True)
         _check_cancel()
-        module.replace(game / "WET.so")
+        module.replace(dest)

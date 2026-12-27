@@ -14,6 +14,7 @@
 #include <string_view>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "core/log.h"
 #include "image_symbols.h"
 #include "kernel/crypto.h"
@@ -31,6 +32,7 @@ namespace fs = std::filesystem;
 // assets beside the exe or in any folder above it (the build output)
 // a folder beside the exe or up to five folders above it
 fs::path FindFolder(const char* name) {
+    if (!StorageOverride().empty()) return StorageOverride() / name;
     auto dir = ExeDir();
     std::error_code ec;
     for (int i = 0; i < 6; i++) {

@@ -121,7 +121,7 @@ namespace Wet
                 if (log == null) throw new FileNotFoundException("No game log yet. Enable diagnostics and play WET.");
                 View(log.FullName);
             });
-            Click("Open", () => Open(Runtime.Root));
+            Click("Open", () => Open(Runtime.Relocated ? Runtime.Storage : Runtime.Root));
             Click("Scan", () => Setup("scan"));
             Click("Verify", () => Setup("verify"));
             Click("Install", () => Setup("install"));
@@ -297,7 +297,7 @@ namespace Wet
 
         static int GameLanguage(int step)
         {
-            string path = Path.Combine(Runtime.Game, "settings.toml");
+            string path = Path.Combine(Runtime.Storage, "settings.toml");
             bool existing = File.Exists(path);
             if (!existing && step == 0) return 0;
             string source = existing ? path : Path.Combine(Runtime.ConfigRoot,
@@ -392,7 +392,7 @@ namespace Wet
             if (running) { Status("WET is running."); return; }
             if (Runtime.Portable)
             {
-                if (File.Exists(Path.Combine(Runtime.Root, @"support\.prepare-required")) &&
+                if (!managed && File.Exists(Path.Combine(Runtime.Root, @"support\.prepare-required")) &&
                     File.Exists(Path.Combine(Runtime.Disc, "default.xex")))
                 {
                     Button("Play").IsEnabled = true;
@@ -409,8 +409,8 @@ namespace Wet
                 Button("Play").IsEnabled = true;
                 Button("Play").Content = issue == null ? "PLAY" : "INSTALL";
                 if (issue == "WET setup: WET game code is missing or stale. Run Install again." &&
-                    !File.Exists(Path.Combine(Runtime.Game, "WET.dll")) &&
-                    !File.Exists(Path.Combine(Runtime.Game, ".wet-ready.json")))
+                    !File.Exists(Path.Combine(Runtime.Storage, "WET.dll")) &&
+                    !File.Exists(Path.Combine(Runtime.Storage, ".wet-ready.json")))
                     issue = "Select Install to verify your WET disc.";
                 HomeStatus(issue ?? "Ready to play");
                 if (Keyboard.FocusedElement == Button("Files")) Button("Play").Focus();

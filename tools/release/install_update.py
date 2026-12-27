@@ -108,7 +108,8 @@ def inventory(root):
 
 def download(repo, tag, item, target):
     require(repo, "No release feed configured.")
-    host, path = "github.com", f"/{repo}/releases/download/{tag}/{package_name(tag)}"
+    require(item.get("name") in (package_name(tag), package_name(tag, qualified=True)))
+    host, path = "github.com", f"/{repo}/releases/download/{tag}/{item['name']}"
     headers = {"User-Agent": f"WET-{PLATFORM}", "Accept-Encoding": "identity"}
     api = api_headers(repo)
     if "Authorization" in api:
@@ -279,7 +280,11 @@ def exclusive(root):
     if LINUX:
         import fcntl
         # The game inherits this same lock from the launcher for its entire lifetime.
-        path = local(root, "game/.wet.lock")
+        data = os.environ.get("RECOMPLAUNCHER_DATA") or os.environ.get("WET_DATA")
+        folder = Path(data) if data else root / "game"
+        require(folder.is_absolute() and folder != folder.parent and folder.is_dir(),
+                "Choose an absolute WET data folder.")
+        path = local(folder.resolve(), ".wet.lock")
         with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -429,6 +434,7 @@ def main():
     parser.add_argument("--wait-pid", type=int, default=0)
     args = parser.parse_args()
     require(os.environ.get("RECOMPLAUNCHER") != "1", "RecompLauncher manages updates for this installation.")
+    require(os.environ.get("WET_APPIMAGE") != "1", "Replace the AppImage to update WET.")
     require(HERE.name == "payload" and HERE.parent.name == "support", "Use the standalone WET launcher.")
     require(not (args.finish and LINUX), "Windows-only update operation.")
     root = HERE.parents[1]

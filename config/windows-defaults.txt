@@ -1,6 +1,9 @@
+# Wet: Wetter Edition. Close the game before editing or use Options in game.
+# Choose windowed, borderless or fullscreen. Set width and height to 0 for desktop size.
 display_mode = "windowed"
 width = 1280
 height = 720
+# Set fps_cap to 0 for uncapped rendering.
 fps_cap = 60
 async_shaders = false
 body_motion = true

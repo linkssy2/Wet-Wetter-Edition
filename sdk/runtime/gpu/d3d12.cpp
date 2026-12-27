@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "backends/imgui_impl_dx12.h"
 #include "backends/imgui_impl_win32.h"
 #include "core/diag.h"
@@ -1509,7 +1510,7 @@ void D3D12Backend::CreateFrames() {
                                   IID_PPV_ARGS(&query_read_));
 }
 
-std::filesystem::path PipelineCachePath() { return app::ExeDir() / "cache" / "pipelines.bin"; }
+std::filesystem::path PipelineCachePath() { return app::StorageDir() / "cache" / "pipelines.bin"; }
 
 std::vector<uint8_t> ReadWhole(const std::filesystem::path& path) {
     std::ifstream f(path, std::ios::binary | std::ios::ate);
@@ -4655,7 +4656,7 @@ void D3D12Backend::Pass(const char* hlsl, const char* entry, DXGI_FORMAT rtv, D3
 void D3D12Backend::StartCapture() {
     // without XEX_CAPTURE_DIR, beside the exe
     std::filesystem::path root = diag::CaptureDir();
-    if (root.empty()) root = app::ExeDir() / "captures";
+    if (root.empty()) root = app::StorageDir() / "captures";
     cap_dir_ = root / ("frame_" + std::to_string(presents_));
     std::error_code ec;
     std::filesystem::create_directories(cap_dir_, ec);

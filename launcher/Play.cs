@@ -15,7 +15,7 @@ namespace Wet
             {
                 if (Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1")
                 {
-                    if (args.Length == 0 && !File.Exists(Path.Combine(Runtime.Game, ".wet-ready.json")))
+                    if (args.Length == 0 && !File.Exists(Path.Combine(Runtime.Storage, ".wet-ready.json")))
                     {
                         // Skip Easy Setup starts the program without launch arguments.
                         var setup = new ProcessStartInfo(Path.Combine(Runtime.Root, "WET Launcher.exe")) {
@@ -55,7 +55,7 @@ namespace Wet
             catch (Exception error)
             {
                 if (args.Length > 0) Console.Error.WriteLine(error.GetBaseException().Message);
-                else MessageBox.Show(error.Message, "Play WET", MessageBoxButton.OK, MessageBoxImage.Warning);
+                else MessageBox.Show(error.GetBaseException().Message, "Play WET", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return 1;
             }
         }

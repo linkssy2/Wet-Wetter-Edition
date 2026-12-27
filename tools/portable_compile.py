@@ -48,8 +48,10 @@ def compile_guest(root: Path, xex: Path, dest: Path) -> None:
     root = root.resolve()
     game = root / "game" if (root / "game").is_dir() else root
     kit = game / "compiler"
-    log = game / "logs/compile.log"
     dest = dest.absolute()
+    log = dest.parent / "logs/compile.log"
+    if log.resolve() != log:
+        raise ValueError("Redirected WET compiler log.")
     if xex.stat().st_size != 22364160 or hashlib.sha256(xex.read_bytes()).hexdigest() != XEX_SHA256:
         raise ValueError("Expected WET's supported base disc default.xex.")
     if dest.resolve() == xex.resolve() or dest.resolve().is_relative_to(kit.resolve()):

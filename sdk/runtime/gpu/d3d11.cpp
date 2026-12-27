@@ -34,6 +34,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "backends/imgui_impl_dx11.h"
 #include "backends/imgui_impl_win32.h"
 #include "core/diag.h"
@@ -2383,7 +2384,7 @@ void D3D11Backend::ApplySettings() {
 void D3D11Backend::StartCapture() {
     // without XEX_CAPTURE_DIR, beside the exe
     std::filesystem::path root = diag::CaptureDir();
-    if (root.empty()) root = app::ExeDir() / "captures";
+    if (root.empty()) root = app::StorageDir() / "captures";
     cap_dir_ = root / ("frame_" + std::to_string(presents_));
     std::error_code ec;
     std::filesystem::create_directories(cap_dir_, ec);

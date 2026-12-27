@@ -52,8 +52,9 @@ namespace Wet
 
         void HomeStatus(string normal)
         {
-            string file = Path.Combine(Runtime.Data, "update-result.txt");
             Status(normal);
+            if (managed) return;
+            string file = Path.Combine(Runtime.Root, @"support\launcher\update-result.txt");
             if (!File.Exists(file)) return;
             Guard(() => {
                 string message = File.ReadAllText(file).Trim();

@@ -21,6 +21,7 @@
 #include <toml++/toml.hpp>
 
 #include "app/app.h"
+#include "app/storage.h"
 #include "core/input.h"
 #include "core/log.h"
 #include "cpu/dispatch.h"
@@ -143,8 +144,8 @@ std::vector<Image> Images() {
     return images;
 }
 
-fs::path WorkDir(const Image& image) { return CompilerDir() / "work" / image.exe; }
-fs::path CodeDll(const Image& image) { return ExeDir() / (image.exe + L".dll"); }
+fs::path WorkDir(const Image& image) { return StorageDir() / "compiler" / "work" / image.exe; }
+fs::path CodeDll(const Image& image) { return StorageDir() / (image.exe + L".dll"); }
 fs::path StampFile(const Image& image) { return WorkDir(image) / "built.txt"; }
 bool IsThisExe(const Image& image) {
     wchar_t self[MAX_PATH];
@@ -152,7 +153,7 @@ bool IsThisExe(const Image& image) {
     return _wcsicmp(fs::path(self).stem().c_str(), image.exe.c_str()) == 0;
 }
 std::wstring Quote(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
-fs::path CompileLog() { return ExeDir() / "logs" / "compile.log"; }
+fs::path CompileLog() { return StorageDir() / "logs" / "compile.log"; }
 
 // keeps the failed step for the message the player sees; false, to return
 bool RecordFailure(const std::wstring& what) {
@@ -493,7 +494,7 @@ std::wstring Blocker(const std::vector<Target>& targets) {
             return L"The game's folder cannot be written to. Move it somewhere you can write to, such as Documents.";
     }
     ULARGE_INTEGER free{};
-    if (GetDiskFreeSpaceExW(CompilerDir().c_str(), &free, nullptr, nullptr) && free.QuadPart < kDiskNeeded)
+    if (GetDiskFreeSpaceExW(StorageDir().c_str(), &free, nullptr, nullptr) && free.QuadPart < kDiskNeeded)
         return L"Preparing the game needs 1 GB of free space on the drive it is on.";
     return {};
 }
@@ -665,7 +666,7 @@ void DestroyWithFont(HWND hwnd) {
 
 void CloseWindowWith(HWND hwnd, bool start) {
     g_start = start;
-    if (g_progress.stage == Stage::Ready && g_delete_compiler) DeleteCompiler();
+    if (g_progress.stage == Stage::Ready && g_delete_compiler && StorageOverride().empty()) DeleteCompiler();
     DestroyWithFont(hwnd);
 }
 

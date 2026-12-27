@@ -18,10 +18,10 @@ if HERE != ROOT / "support/payload/linux" or TOOLS.resolve() != TOOLS or not (TO
 sys.path[:0] = [str(HERE), str(TOOLS)]
 
 import portable as installer
-from portable import GAME, cancelled, check, digest, local, prepare, wet_shaders
+from portable import BUNDLE, GAME, cancelled, check, digest, local, prepare, wet_shaders
 from build_guest import check_elf, compile_guest
 
-HOST = GAME / "WET"
+HOST = BUNDLE / "WET"
 GUEST = GAME / "WET.so"
 CACHE = "shaders_spirv.bin"
 
@@ -30,6 +30,7 @@ def package(deep):
     inputs = {}
     for row in local(ROOT / "support/SHA256SUMS").read_text("utf-8").splitlines():
         expected, name = row.split("  ", 1)
+        check((ROOT / name).is_relative_to(ROOT), f"Invalid package entry: {name}")
         if name.startswith(("game/", "support/payload/tools/", "support/payload/config/")) or name in (
                 "support/payload/linux/build_guest.py", "support/payload/linux/setup.py"):
             check(name not in inputs, f"Duplicate package file {name}.")
@@ -54,10 +55,10 @@ def current(record, identity):
 
 def run_host(action):
     cancelled()
-    result = subprocess.run([HOST, action], cwd=GAME, stdin=subprocess.DEVNULL,
+    result = subprocess.run([HOST, action], cwd=BUNDLE, stdin=subprocess.DEVNULL,
                             env={k: v for k, v in os.environ.items() if k not in ("WET_DIAGNOSTICS", "WET_GITHUB_TOKEN")})
     cancelled()
-    check(result.returncode == 0, f"WET {action} failed ({result.returncode}). See game/logs.")
+    check(result.returncode == 0, f"WET {action} failed ({result.returncode}). See {GAME / 'logs'}.")
 
 
 def shaders():
@@ -66,7 +67,7 @@ def shaders():
         # The shared extractor normally requests a hidden Windows console.
         # Linux requires creationflags=0 and runs the native helper directly.
         subprocess.CREATE_NO_WINDOW = 0
-        wet_shaders.write_inputs(installer.DATA, installer.INPUTS, helper=local(GAME / "compiler/wet_extract"))
+        wet_shaders.write_inputs(installer.DATA, installer.INPUTS, helper=local(BUNDLE / "compiler/wet_extract"))
         check(installer.inputs_valid(), "Shader extraction failed. Verify your disc and retry.")
     local(GAME / "cache" / CACHE)
     local(GAME / "logs/shader-preparation.log")
@@ -76,7 +77,7 @@ def shaders():
 
 def ready(files, identity, deep):
     record = installer.receipt()
-    check(not local(installer.PENDING).exists() and current(record, identity),
+    check(not installer.pending_update() and current(record, identity),
           "WET game code is missing or stale. Choose Install.")
     check_elf(GUEST, shared=True)
     check(digest(prepare.DISC / "default.xex") == files["default.xex"][1], "Verify the WET disc in Game files.")
@@ -128,7 +129,7 @@ def install(files, identity, chosen):
     if current(installer.receipt(), identity) or current(installer.receipt(installer.RESUME), identity):
         print("Reusing verified WET game code", flush=True)
     else:
-        compile_guest(GAME, prepare.DISC / "default.xex")
+        compile_guest(BUNDLE, prepare.DISC / "default.xex", GUEST)
         installer.atomic(installer.RESUME, json.dumps({"package": identity, "guest": digest(GUEST)}).encode("ascii"))
     installer.progress(0.75, "Preparing Vulkan shaders")
     cache = shaders()
@@ -140,7 +141,8 @@ def install(files, identity, chosen):
     record = {"package": identity, "guest": digest(GUEST), "cache": cache}
     installer.atomic(installer.READY, json.dumps(record, indent=2).encode("ascii"))
     local(installer.RESUME).unlink(missing_ok=True)
-    local(installer.PENDING).unlink(missing_ok=True)
+    if installer.pending_update():
+        installer.PENDING.unlink()
     installer.progress(1, "WET is ready")
 
 
@@ -149,8 +151,9 @@ def main():
     parser.add_argument("action", choices=["verify-source", "prepare", "ready", "verify-files"])
     parser.add_argument("--game", help="WET ISO or extracted disc folder")
     args = parser.parse_args()
-    check(installer.ROOT == ROOT and not (GAME / "assets").exists(), "Check the extracted WET folder layout.")
+    check(installer.ROOT == ROOT and not (BUNDLE / "assets").exists(), "Check the extracted WET folder layout.")
     files = prepare.manifest()
+    installer.configure_install()
     with local(GAME / ".wet.lock").open("a") as lock:
         # The launcher keeps the exclusive lock while checking readiness and playing.
         if args.action != "ready":
@@ -158,7 +161,6 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise ValueError("Close WET or wait for setup to finish.") from None
-        installer.configure_install()
         if args.action == "verify-source":
             installer.source(files, args.game)
             print(f"{prepare.IDENTITY}. Ready to install.")

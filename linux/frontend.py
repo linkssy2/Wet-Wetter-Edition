@@ -12,8 +12,11 @@ import threading
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2] if HERE.parent.name == "payload" else HERE.parent
-GAME = ROOT / "game"
-ASSETS = ROOT / "assets"
+sys.path.insert(0, str(HERE.parent / "tools"))
+from portable import ensure_storage, storage
+
+BUNDLE = ROOT / "game"
+GAME, ASSETS = storage(ROOT)
 TITLE = "Wet: Wetter Edition"
 SETUP = [sys.executable, "-I", "-B", "-u", HERE / "setup.py"]
 PAYLOAD = ROOT / "support/payload"
@@ -29,7 +32,7 @@ def ready():
 
 
 def launch(setup_if_needed=False, diagnostics=False):
-    if not GAME.is_dir() or GAME.resolve() != GAME:
+    if not BUNDLE.is_dir() or BUNDLE.resolve() != BUNDLE:
         raise ValueError("Extract the entire WET-Linux folder before playing.")
     with os.fdopen(os.open(GAME / ".wet.lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600), "w") as lock:
         try:
@@ -43,7 +46,7 @@ def launch(setup_if_needed=False, diagnostics=False):
         env = game_environment()
         if diagnostics:
             env["WET_DIAGNOSTICS"] = "1"
-        return subprocess.Popen([GAME / "WET"], cwd=GAME, pass_fds=(lock.fileno(),), env=env)
+        return subprocess.Popen([BUNDLE / "WET"], cwd=BUNDLE, pass_fds=(lock.fileno(),), env=env)
 
 
 def title_pixels(paths):
@@ -81,7 +84,7 @@ def title_pixels(paths):
 def controller(window, buttons, navigate, loop):
     # Poll SDL2 only while the launcher has focus. GTK owns the window.
     try:
-        sdl = ctypes.CDLL(str(GAME / "lib/libSDL2-2.0.so.0"))
+        sdl = ctypes.CDLL(str(BUNDLE / "lib/libSDL2-2.0.so.0"))
         sdl.SDL_GameControllerOpen.restype = ctypes.c_void_p
         sdl.SDL_GameControllerGetButton.restype = ctypes.c_uint8
         sdl.SDL_GameControllerGetAxis.restype = ctypes.c_int16
@@ -139,7 +142,8 @@ CSS = b"""
 
 
 def gui():
-    managed = os.environ.get("RECOMPLAUNCHER") == "1"
+    recomp = os.environ.get("RECOMPLAUNCHER") == "1"
+    managed = recomp or os.environ.get("WET_APPIMAGE") == "1"
     try:
         import gi
         gi.require_version("Gtk", "3.0")
@@ -154,7 +158,7 @@ def gui():
     window = Gtk.Window(title=TITLE)
     window.set_resizable(False)
     window.set_name("wet")
-    icon = GAME / "linux/WET.png"
+    icon = BUNDLE / "linux/WET.png"
     window.set_icon_from_file(str(icon))
     high_contrast = "highcontrast" in Gtk.Settings.get_default().get_property("gtk-theme-name").lower()
     if not high_contrast:
@@ -227,7 +231,7 @@ def gui():
             message = f"WET {offer} is available. Choose Install to update and restart."
         window.show()
         buttons.set_sensitive(True)
-        pending = (ROOT / "support/.prepare-required").exists() and not installed
+        pending = not managed and (ROOT / "support/.prepare-required").exists() and not installed
         main.set_label("Play" if installed else "Prepare" if pending else "Install")
         repair.set_label("Verify files" if installed else "Verify source")
         (updates if updates.get_visible() and not managed else main).grab_focus()
@@ -262,7 +266,7 @@ def gui():
                     GLib.idle_add(window.hide)
                     code = child.wait()
                     if code:
-                        raise ValueError(f"WET exited with code {code}. Check game/logs/wet.log.")
+                        raise ValueError(f"WET exited with code {code}. Check {GAME / 'logs/wet.log'}.")
                     message = "Ready to play."
                 else:
                     if updating:
@@ -325,7 +329,7 @@ def gui():
 
     def change_language(step):
         try:
-            name = game_language(GAME, step)
+            name = game_language(GAME, step, PAYLOAD / "config/windows-defaults.txt")
         except (OSError, ValueError) as error:
             if not step:
                 language.set_label("Game language unavailable")
@@ -386,7 +390,7 @@ def gui():
     button("›", lambda: change_language(1)).get_accessible().set_name("Next game language")
     updates = button("Check for updates", check_updates)
     if managed:
-        updates.set_label("Updates via RecompLauncher")
+        updates.set_label("Updates via RecompLauncher" if recomp else "Replace AppImage to update")
         updates.set_sensitive(False)
     button("Back", lambda: show_settings(False))
     window.connect("delete-event", lambda *_: not buttons.is_sensitive())
@@ -411,6 +415,7 @@ def main():
     if args.diagnostics and not args.play:
         parser.error("Use --diagnostics with --play.")
     try:
+        ensure_storage(ROOT, GAME, ASSETS)
         if args.play:
             child = launch(args.setup_if_needed, args.diagnostics)
             if child:
