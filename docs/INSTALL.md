@@ -12,11 +12,17 @@ Download the [Windows ZIP](https://github.com/linkssy2/Wet-Wetter-Edition/releas
 
 Install [Wet: Wetter Edition](https://recomplauncher.com/game/wet-wetter-edition) for Windows or Linux. In **Easy Setup**, select your ISO or the complete extracted disc folder. Leave setup running while it checks the files, builds the game and prepares shaders. A matching [Redump disc image](https://github.com/libretro/libretro-database/blob/75b018f679a938334ef4e3c4981e53ecfa6341fc/metadat/redump/Microsoft%20-%20Xbox%20360.dat#L24332-L24336) is 7,838,695,424 bytes with CRC32 `821080cf`. An extracted disc folder uses the same file checks without the ISO badge.
 
-**Play** opens the game directly. Adjust display, graphics, audio, mouse and language options on the game's page or in WET. Rebind keys inside WET. On Windows, choose your renderer in the game. Linux uses Vulkan.
+**Play** opens the game directly. Adjust display, graphics, audio, controller, mouse and language options on the game's page or in WET. Rebind keys inside WET. On Windows, choose your renderer in the game. Linux uses Vulkan.
 
-RecompLauncher manages updates. If it asks you to build again, it can reuse the installed disc files. If setup was interrupted, start it again. Keep your original copy backed up for repairs.
+Big Picture starts a windowed game in borderless mode and keeps the desktop preference for next time. RecompLauncher manages updates. If it asks you to build again, it can reuse the installed disc files. If setup was interrupted, start it again. Keep your original copy backed up for repairs.
 
-Save backups cover the campaign, local profile, achievements and `game/settings.toml`. Sign in to RecompLauncher to use cloud saves. The Guide account, game files and shader caches stay local. **Open Logs Folder** opens `game/logs`.
+**Upgrading from 0.1 in RecompLauncher** · Create a save backup before updating. If setup asks for your disc again, select it to build in the new folder. Restore the backup after setup, then check your campaign before removing any old installation.
+
+RecompLauncher supplies the `recompdata` folder. Setup keeps its own verified copy in `recompdata/assets/installed`. Backups cover the campaign, local profile, local achievements and `recompdata/settings.toml` in the original order. Sign in to use cloud saves. The Guide account, game files and caches stay local. **Open Logs Folder** opens `recompdata/logs`.
+
+## Standalone data
+
+The Windows ZIP and Linux tarball keep the original portable layout by default. To use a separate folder, set `WET_DATA` to the same absolute writable directory before setup and each launch. Choose an empty folder on a drive that allows executables. This directory holds `settings.toml`, `hdd`, `cache`, `logs`, `assets/installed` and the compiled game. Back up `hdd` and `settings.toml` before moving. `RECOMPLAUNCHER_DATA` takes priority when both variables are set.
 
 ## Windows
 
@@ -27,7 +33,11 @@ Save backups cover the campaign, local profile, achievements and `game/settings.
 
 ## Linux
 
-Use an x86-64-v2 processor, Vulkan 1.3 driver, Python 3.10 or later, GTK 3 and PyGObject. Extract with `tar -xzf Wet-Wetter-Edition-0.1.1.tar.gz` to a Linux filesystem that allows executables. Open the `Wet-Wetter-Edition-0.1.1` directory, place the ISO in `assets`, run `./WET.sh` and choose **Install**. The launcher prepares Vulkan shaders. Start with **Play** or run `"./Play WET.sh"` directly. The [Linux guide](../linux/README.md) covers terminal setup and restoring executable permissions.
+Use an x86-64-v2 processor, Vulkan 1.3 driver, Python 3.10 or later, GTK 3 and PyGObject.
+
+**AppImage** · Run `chmod +x Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage` and open it. Choose **Game files** to select the disc and **Install**. Launch again with **Play** or `--play`. Data defaults to `$XDG_DATA_HOME/Wet-Wetter-Edition` or `~/.local/share/Wet-Wetter-Edition`. To update, replace the AppImage and keep your data folder. If FUSE is unavailable, run with `--appimage-extract-and-run` or use the tarball.
+
+**Tarball** · Extract with `tar -xzf Wet-Wetter-Edition-0.1.1.tar.gz` to a Linux filesystem that allows executables. Open the `Wet-Wetter-Edition-0.1.1` directory, place the ISO in `assets`, run `./WET.sh` and choose **Install**. The launcher prepares Vulkan shaders. Start with **Play** or run `"./Play WET.sh"` directly. The [Linux guide](../linux/README.md) covers terminal setup and restoring executable permissions.
 
 ## Updates
 
@@ -50,6 +60,6 @@ Close the game and back up `game/hdd` and `game/settings.toml` before updating. 
 
 ## Diagnostics
 
-On Windows open **Settings → Diagnostics for the next game**, play until the issue occurs and close WET. On Linux run `./WET.sh --play --diagnostics`. Check `game/logs/wet.log` after that session. Normal play keeps diagnostic traces off. Setup, updates and errors can produce separate logs.
+On Windows open **Settings → Diagnostics for the next game**, play until the issue occurs and close WET. On Linux run `./WET.sh --play --diagnostics`. Check `game/logs/wet.log` after that session. The previous three reports are kept as `wet.1.log` through `wet.3.log` alongside the current log. Normal play keeps diagnostic traces off. Setup, updates and errors can produce separate logs.
 
 Include the edition version, operating system, graphics driver and renderer, chapter, action and whether the problem repeats. For sound issues include your speaker layout. Redact private details from logs. [Open an issue](https://github.com/linkssy2/Wet-Wetter-Edition/issues).

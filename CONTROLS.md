@@ -25,7 +25,9 @@ When a timed cutscene shows a mouse with its right button highlighted, **right-c
 
 ## Menus and controllers
 
-Point and click to select. Use the wheel or arrow keys to move between choices. Enter accepts. Escape or right click goes back. With a controller, use the D-pad or left stick to move, A to choose and B to go back. Center the stick between adjustments. Use **Gameplay** to change the controller layout.
+Point and click to select. Use the wheel or arrow keys to move between choices. Enter accepts. Escape or right click goes back. With a controller, use the D-pad or left stick to move, A to choose and B to go back. Center the stick between adjustments. On PlayStation, press Cross to accept and Circle to go back. On Switch, use the bottom button (B) to accept and the right button (A) to go back.
+
+Open **Gameplay → Controller** to set **Prompts** to Auto, Xbox, PlayStation or Switch. Select the matching style manually if Steam Input presents your controller as an Xbox pad. The A/B and X/Y swaps affect gameplay and timed cutscenes. Use **Controls** on the same page for the original layout screen.
 
 Menu navigation stays fixed when you rebind gameplay actions. Cancel a pending binding with Escape or B. Choose **Apply** to keep changes or **Discard** to restore the previous settings.
 

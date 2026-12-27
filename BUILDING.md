@@ -25,6 +25,17 @@ bash tools/build_linux.sh -Ddeps="$DEPS" -Dnative="$NATIVE" -DWET_HOST_SOURCE="$
 
 The host is staged in `out/build/linux-native`. For a portable Windows build, compile the two shipping launchers using `.\tools\build_launcher.ps1 -Shipping` after building the shipping host. They are written to `out/build/shipping/launcher`.  Building portable distributions is a separate maintainer step. The packaging scripts also expect local compiler kits, dependency trees and license files at the paths in [package_windows.py](tools/package_windows.py) and [package_linux.py](tools/package_linux.py).
 
+## Linux AppImage
+
+Start with the versioned Linux tarball and its local SHA-256 sidecar. Install `squashfs-tools`. Place the [x86-64 Type 2 runtime](https://github.com/AppImage/type2-runtime) and its license in `out/appimage-deps` as `runtime-x86_64` and `appimage-license.txt`. [The packager](tools/package_appimage.py) pins both hashes to runtime build `fedfad51acc2860b2916a1eef32ba4a500ff31ef`. It checks the unpacked file set and permissions, including the shared RecompLauncher profile.
+
+```sh
+python3 -I -B tools/package_appimage.py --archive "$DIST/Wet-Wetter-Edition-0.1.1.tar.gz"
+python3 -I -B tools/package_appimage.py --archive "$DIST/Wet-Wetter-Edition-0.1.1.tar.gz" --verify
+```
+
+Keep the versioned ZIP and tarball filenames for the 0.1 updater. When changing versions, update the AppImage name in both commands in `recomplauncher.json`.
+
 ## Offline checks
 
 These Python 3.12 tests use synthetic inputs. They do not require disc data or contact a release feed.

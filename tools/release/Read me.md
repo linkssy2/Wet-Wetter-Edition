@@ -2,9 +2,13 @@
 
 Wet: Wetter Edition 0.1.1 runs on 64-bit Windows. It requires your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. Keep the original ISO and any existing saves backed up. No title update is required.
 
-## First run
+## RecompLauncher
 
-1. Extract the entire ZIP to a writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.1` together.
+Back up existing saves before updating. Use **Easy Setup** to select the ISO or complete disc folder, then **Play**. RecompLauncher manages updates. Its `recompdata` directory holds `assets/installed`, `settings.toml`, `hdd`, `cache` and `logs`. Restore your backup after setup if you used a different layout before.
+
+## Standalone first run
+
+1. Extract the entire ZIP to a writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.1` together. To use a separate data folder, set `WET_DATA` to its absolute path before setup and every launch. It uses the same layout as `recompdata`. The steps below assume the default portable layout.
 2. Put one matching ISO in `assets`. Open **WET Launcher.exe** and choose **Install**.
 3. After the disc passes verification, confirm **Install**. Leave the launcher open while it extracts the files, compiles the game and prepares shaders for Direct3D 11, Direct3D 12 and Vulkan. This can take several minutes. The bundled tools run locally.
 4. Select **Play**. For later sessions, **Play WET.exe** opens the installed game directly.
@@ -58,6 +62,8 @@ In **Graphics → Body Physics**, drag the Chest and Butt sliders independently,
 In **Graphics → View & Effects**, drag **FOV Scale** or tap Left and Right to adjust how much of the scene you see vertically. The range is 75% to 150%, with 100% matching the original camera. Set **Aspect** to **Display** to match your window from 4:3 through 32:9, or select 16:9 (default), 21:9 or 32:9. A wider frame reveals more scenery on both sides. Apply your changes, confirm the aspect if prompted, then resume gameplay to see the new framing. On ultrawide displays, health and the FPS graph stay near the left edge of the gameplay picture. Score and weapon information stay near the right edge. Prompts stay centered.
 
 Adjust **Reticle Size** from 50% to 200% in 5% steps. The default is 100%. This changes the aiming ring and keeps lock-on markers at their original size. Go back to **Graphics** and choose **Apply** to save.
+
+In **Gameplay → Controller**, choose automatic button prompts or select Xbox, PlayStation or Switch. You can swap A/B and X/Y during gameplay and timed events. Menu controls stay the same.
 
 **Show FPS** displays the frame rate and a graph of recent frame times. The 16.7 and 33.3 ms guides correspond to 60 and 30 FPS. Higher spikes mean a frame took longer. F2 toggles both displays during gameplay.
 

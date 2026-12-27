@@ -19,14 +19,15 @@ Play **WET** natively on Windows or Linux with mouse aiming, controller support 
 
 **Version 0.1.1** fixes a memory leak that could crash long sessions and restores shading at the top and bottom of 16:10 screens. Linux can also load saves copied from Windows.
 
-Download **Wet: Wetter Edition 0.1.1** for your platform. Extract the entire archive into a writable folder. On Linux use `tar -xzf Wet-Wetter-Edition-0.1.1.tar.gz`. The [release page](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.1) also includes the source and SHA-256 checksums.
+Download **Wet: Wetter Edition 0.1.1** for your platform. Extract the ZIP or tarball into a writable folder. For the Linux AppImage, make the file executable and open it. The [release page](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.1) also includes the source and SHA-256 checksums.
 
 | Platform | Archive | First run | Direct play |
 | --- | --- | --- | --- |
 | Windows x64 | [Wet-Wetter-Edition-0.1.1.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1.zip) | `WET Launcher.exe` | `Play WET.exe` |
-| Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.1.tar.gz](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1.tar.gz) | `./WET.sh` | `"./Play WET.sh"` |
+| Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1-Linux-x86_64.AppImage) | Open the AppImage | Add `--play` |
+| Linux x86-64-v2 · tarball | [Wet-Wetter-Edition-0.1.1.tar.gz](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.1/Wet-Wetter-Edition-0.1.1.tar.gz) | `./WET.sh` | `"./Play WET.sh"` |
 
-1. Place one matching ISO in `assets`. You can also select a complete, unmodified extracted disc using **Game files**.
+1. Select your ISO in **Game files** or, for the ZIP and tarball, place it in `assets`. You can also select a complete, unmodified extracted disc using **Game files**.
 2. Open the launcher and choose **Install**. Follow the prompts to verify the disc and start installation. Setup compiles the game and prepares shaders. Leave the launcher open until **Play** appears.
 3. Pick **Settings → Game language** before starting. Choose Auto, English, Français, Deutsch, Español or Italiano.
 4. Select **Play**. On a fresh profile choose **Create New Game** at the save prompt. Continue through **Story Mode**, or use **Challenge Mode → Points Count** to try any of the 12 chapters separately.
@@ -41,7 +42,7 @@ The launchers read title artwork from your own verified media. Before setup they
 
 ### Aim, dive and switch devices
 
-Aim with the mouse and fire with left click. Jump with **Space**, slide with **C**, use the sword with **R** and interact with **F**. Move the mouse or use the controller to switch prompts. Change bindings under **Options → Keyboard & Mouse**.
+Aim with the mouse and fire with left click. Jump with **Space**, slide with **C**, use the sword with **R** and interact with **F**. Move the mouse or use the controller to switch prompts. **Gameplay → Controller** lets you choose Xbox, PlayStation or Switch prompts and swap face buttons. Change bindings under **Options → Keyboard & Mouse**.
 
 | Dive through a firefight | Freefall |
 | --- | --- |
@@ -70,7 +71,7 @@ Open **Options → Graphics** from the main menu or while paused. Choose **Apply
 
 ## Updates and feedback
 
-To update from 0.1, close the game and select **Settings → Check for updates** in the launcher. Choose **Install**, then **Prepare** after the launcher restarts. Keep using your existing folder even if its name ends in `0.1`. If you used an early archive with an unversioned filename, see the [manual upgrade steps](docs/INSTALL.md#updates).
+Back up saves in RecompLauncher before changing to the new data folder. [Restore your backup after setup](docs/INSTALL.md#recomplauncher). To update a standalone installation from 0.1, close the game and select **Settings → Check for updates** in the launcher. Choose **Install**, then **Prepare** after the launcher restarts. Keep using your existing folder even if its name ends in `0.1`. If you used an early archive with an unversioned filename, see the [manual upgrade steps](docs/INSTALL.md#updates).
 
 The Windows build has been tested in early combat. Linux checks used WSL and software Vulkan. Physical Linux graphics and audio, Proton and full story progression still need testing.
 
