@@ -315,9 +315,13 @@ int Memory::NewBlock(uint32_t type, VkDeviceSize size, bool linear, bool own) {
     ai.memoryTypeIndex = type;
     Block b;
     if (vkAllocateMemory(dev_, &ai, nullptr, &b.memory) != VK_SUCCESS) return -1;
-    if (props_.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT) {
+    // A device-local image heap may also be CPU-visible. Only buffers need a mapping.
+    if (linear && (props_.memoryTypes[type].propertyFlags & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) {
         void* p = nullptr;
-        vkMapMemory(dev_, b.memory, 0, VK_WHOLE_SIZE, 0, &p);
+        if (vkMapMemory(dev_, b.memory, 0, VK_WHOLE_SIZE, 0, &p) != VK_SUCCESS) {
+            vkFreeMemory(dev_, b.memory, nullptr);
+            return -1;
+        }
         b.map = static_cast<uint8_t*>(p);
     }
     b.type = type;
@@ -638,6 +642,9 @@ O vs(uint id : SV_VertexID) {
     return o;
 }
 float4 Swizzle(float4 v) {
+    // Most resolves preserve RGBA or only exchange red and blue.
+    if (swz.x == IDENTITY_SWIZZLE) return v;
+    if (swz.x == RED_BLUE_SWIZZLE) return v.bgra;
     float c[6] = {v.x, v.y, v.z, v.w, 0, 1};
     uint m = swz.x;
     return float4(c[m & 7], c[(m >> 3) & 7], c[(m >> 6) & 7], c[(m >> 9) & 7]);
@@ -658,7 +665,11 @@ float4 resolve(O i) : SV_Target {
     int2 at = int2(i.uv);
 #if MS
     float4 c = 0;
-    for (uint s = 0; s < uint(opts.x); s++) c += img.Load(at, s);
+    if (opts.x == 4) {
+        c = img.Load(at, 0) + img.Load(at, 1) + img.Load(at, 2) + img.Load(at, 3);
+    } else {
+        for (uint s = 0; s < uint(opts.x); s++) c += img.Load(at, s);
+    }
     c /= opts.x;
 #elif FILTER
     float2 size;
@@ -849,7 +860,7 @@ private:
     void Retire(Buffer& b);
     void DestroyGarbage(Garbage& g);
     Alloc Take(ChunkRing& ring, VkDeviceSize size, VkDeviceSize align, VkDeviceSize reach = 0);
-    void ReserveData(VkDeviceSize size);
+    bool ReserveData(const DrawArgs& a, const ShaderInfo& vs);
     VkImageView View(Image& img, VkImageViewType type, uint32_t swizzle, VkFormat format = VK_FORMAT_UNDEFINED);
 
     // recording
@@ -867,8 +878,9 @@ private:
     void WaitValue(uint64_t v);
     void Transition(Image& img, VkImageLayout to);
     void UploadTransition(Image& img, VkImageLayout to);
-    void BeginRendering(Image* const colors[kColorSlots], const VkImageView views[kColorSlots], Image* depth);
-    void BeginRendering(Image& color, VkImageView view);
+    void BeginRendering(Image* const colors[kColorSlots], const VkImageView views[kColorSlots], Image* depth,
+                        VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD);
+    void BeginRendering(Image& color, VkImageView view, VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD);
     void EndRendering();
     void HostBarrier();
     void SetViewport(float x, float y, float w, float h);
@@ -907,7 +919,7 @@ private:
 
     // textures
     Resolved* FindResolved(const xenos::TextureFetch& t, const TextureBinding& b);
-    VkImageView TextureView(const TextureBinding& b, const uint32_t fetch[6]);
+    VkImageView TextureView(const TextureBinding& b, const uint32_t fetch[6], const xenos::TextureFetch& t);
     Texture* EnsureTexture(const xenos::TextureFetch& t);
     bool MakeTexture(Texture& tex, const xenos::TextureFetch& t);
     Texture* FrameTexture(const uint32_t fetch[6], const xenos::TextureFetch& t);
@@ -921,7 +933,7 @@ private:
     void LatchPackImage(Texture& tex);
     void CreatePackTexture(Texture& r, const texturedumper::Image& img);
     void ReleasePackTextures();
-    VkSampler Sampler(const TextureBinding& b, const uint32_t fetch[6]);
+    VkSampler Sampler(const TextureBinding& b, const xenos::TextureFetch& t, uint32_t border);
     VkDescriptorSet BindTextures(const State& s, const ShaderInfo& info, ShaderStage stage, uint32_t slots);
 
     // draws
@@ -962,7 +974,6 @@ private:
     bool ResizeSwap();
     bool Acquire(uint32_t& index);
     void BlitToSwap(VkImageView src, uint32_t swizzle, uint32_t w, uint32_t h, uint32_t index);
-    void ClearSwapImage(Image& bb);
     void RenderUi(uint32_t index);
     void ShowFrame(const xenos::TextureFetch& t);
     void ApplySettings();
@@ -1125,6 +1136,7 @@ private:
         uint32_t topology[2] = {};  // topology, restart
         VkBuffer index_buffer = VK_NULL_HANDLE;
         VkDeviceSize index_offset = ~0ull;
+        VkIndexType index_type = VK_INDEX_TYPE_UINT32;
         VkDescriptorSet sets[3] = {};
         uint32_t offsets[kDrawBuffers] = {};
         bool valid = false;
@@ -1136,13 +1148,13 @@ private:
         std::memcpy(&last, &now, sizeof(T));
         return !same;
     }
-    // each stage's last views and samplers, the set written for them used again while they hold
+    // Materials often repeat after intervening draws. Descriptor sets live for this frame only.
     struct StageSet {
         VkImageView views[kPsTextures] = {};
         VkSampler samplers[kPsTextures] = {};
         VkDescriptorSet set = VK_NULL_HANDLE;
         uint64_t frame = ~0ull;
-    } stage_sets_[2];
+    } stage_sets_[2][64];
     // set 0 for the chunks in use: made again when either moves on
     VkDescriptorSet draw_set_ = VK_NULL_HANDLE;
     VkBuffer draw_set_buffers_[2] = {};
@@ -1172,6 +1184,7 @@ private:
     uint64_t upload_epoch_ = 1;  // a new fence, frame or data chunk: kept uploads go
     VkBuffer index_buffer_ = VK_NULL_HANDLE;  // the data chunk of this draw's indices
     VkDeviceSize index_offset_ = 0;
+    VkIndexType index_type_ = VK_INDEX_TYPE_UINT32;
 };
 
 // another renderer may take the window next: the GPU finishes, the swap chain and the surface go
@@ -1865,13 +1878,13 @@ Alloc VulkanBackend::Take(ChunkRing& ring, VkDeviceSize size, VkDeviceSize align
     }
     VkDeviceSize at = (ring.used + align - 1) & ~(align - 1);
     if (ring.chunks.empty() || at + reach > ring.size) {
-        if (!ring.chunks.empty()) ring.at++;
-        if (ring.at >= ring.chunks.size()) {
+        const size_t next = ring.chunks.empty() ? 0 : ring.at + 1;
+        if (next == ring.chunks.size()) {
             Buffer b;
             if (!CreateBuffer(ring.size, kChunkUsage, kHostWrite, b)) return {};
             ring.chunks.push_back(b);
-            ring.at = ring.chunks.size() - 1;
         }
+        ring.at = next;
         at = 0;
         if (&ring == &f.data) upload_epoch_++;
         if (&ring == &f.consts) const_epoch_now_++;
@@ -1883,10 +1896,21 @@ Alloc VulkanBackend::Take(ChunkRing& ring, VkDeviceSize size, VkDeviceSize align
 }
 
 // the draw's indices and vertices fit in the data chunk they start in
-void VulkanBackend::ReserveData(VkDeviceSize size) {
+bool VulkanBackend::ReserveData(const DrawArgs& a, const ShaderInfo& vs) {
     ChunkRing& ring = CurrentFrame().data;
-    if (!ring.chunks.empty() && ring.used + size <= ring.size) return;
-    Take(ring, 0, 1, size);
+    if (!ring.chunks.empty() && ring.used + kDrawData <= ring.size) return true;
+
+    // Near the end of a chunk, bound this draw instead of wasting up to half the chunk.
+    // A triangle fan produces at most three indices per input. Include alignment padding.
+    VkDeviceSize room = 3 + VkDeviceSize(a.count) * 3 * sizeof(uint32_t);
+    for (size_t i = 0; i < vs.fetches.size() && room < kDrawData; ++i) {
+        const StreamFetch& sf = a.streams[i];
+        auto same = [&](const StreamFetch& o) { return o.data == sf.data && o.fetch.stride == sf.fetch.stride; };
+        if (std::any_of(a.streams, a.streams + i, same)) continue;
+        uint32_t span = sf.size > sf.first ? sf.size - sf.first : 0;
+        room += std::max(span, 16u) + ssbo_align_ - 1;
+    }
+    return Take(ring, 0, 1, std::min<VkDeviceSize>(room, kDrawData)).cpu != nullptr;
 }
 
 // Recording
@@ -2031,7 +2055,7 @@ void VulkanBackend::UploadTransition(Image& img, VkImageLayout to) {
 
 // the instance stays open while the draws keep these targets; a new one waits for the attachment writes before it
 void VulkanBackend::BeginRendering(Image* const colors[kColorSlots], const VkImageView views[kColorSlots],
-                                   Image* depth) {
+                                   Image* depth, VkAttachmentLoadOp load) {
     bool same = rendering_ && open_[kColorSlots] == depth;
     for (uint32_t i = 0; i < kColorSlots && same; i++) same = open_[i] == colors[i] && open_views_[i] == views[i];
     if (same) return;
@@ -2062,7 +2086,8 @@ void VulkanBackend::BeginRendering(Image* const colors[kColorSlots], const VkIma
     for (uint32_t i = 0; i < kColorSlots; i++) {
         ca[i] = {VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
         ca[i].imageLayout = kAttachment;
-        ca[i].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+        ca[i].loadOp = load;
+        if (load == VK_ATTACHMENT_LOAD_OP_CLEAR) ca[i].clearValue.color = {{0, 0, 0, 1}};
         ca[i].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         if (!colors[i]) continue;
         ca[i].imageView = views[i];
@@ -2095,10 +2120,10 @@ void VulkanBackend::BeginRendering(Image* const colors[kColorSlots], const VkIma
 }
 
 // one colour attachment alone, as the passes draw
-void VulkanBackend::BeginRendering(Image& color, VkImageView view) {
+void VulkanBackend::BeginRendering(Image& color, VkImageView view, VkAttachmentLoadOp load) {
     Image* colors[kColorSlots] = {&color};
     VkImageView views[kColorSlots] = {view};
-    BeginRendering(colors, views, nullptr);
+    BeginRendering(colors, views, nullptr, load);
 }
 
 void VulkanBackend::EndRendering() {
@@ -2210,8 +2235,8 @@ bool VulkanBackend::MakeTargetImage(Target& t) {
     } else {
         d.format = Vk(ColorResourceFormat(t.surface.format));
         d.usage = kTargetUsage | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-        d.mutable_format = t.surface.format <= 1;
         t.fmt = Vk(ColorFormat(t.surface.format));
+        d.mutable_format = t.fmt != d.format;
     }
     if (!CreateImage(d, t.img)) return false;
     t.read = d.format;
@@ -2392,9 +2417,7 @@ Variant* VulkanBackend::FindVariant(Shader* s, const ShaderOptions& opt) {
     auto& v = Host(s).variants[key];
     if (v) return v.get();
     v = std::make_unique<Variant>();
-#ifndef _WIN32
-    // The Linux host prepared the lookup keys with the SPIR-V translator.
-    // A variant miss still uses the live translator and normal cache path.
+    // A renderer switch or a missing variant can still use the live translator.
     if (s->prepared) {
         for (const auto& ready : s->prepared->dxil) {
             if (!std::memcmp(&ready.options, &opt, sizeof(opt)) &&
@@ -2404,7 +2427,6 @@ Variant* VulkanBackend::FindVariant(Shader* s, const ShaderOptions& opt) {
             }
         }
     }
-#endif
     std::string hlsl = TranslateShader(s->stage, s->code.data(), s->code.size(), opt, v->info, ShaderTarget::Spirv);
     const wchar_t* profile = s->stage == ShaderStage::Vertex ? L"vs_6_0" : L"ps_6_0";
     if (diag::kDebug) g_perf.shaders++;
@@ -2540,6 +2562,8 @@ std::string PassSource(Pass p, ShaderStage stage) {
     const bool stencil = p == Pass::DepthStencil || p == Pass::DepthStencilMs;
     std::string defs = std::string("#define MS ") + (ms ? "1" : "0") + "\n#define FILTER " +
                        (p == Pass::ResolveFilter ? "1" : "0") + "\n#define STENCIL " + (stencil ? "1" : "0") + "\n";
+    defs += "#define IDENTITY_SWIZZLE " + std::to_string(kIdentitySwizzle) + "\n";
+    defs += "#define RED_BLUE_SWIZZLE " + std::to_string(kRedBlueSwizzle) + "\n";
     return defs + "#define " + (stage == ShaderStage::Vertex ? "vs" : kEntries[size_t(p)]) + " main\n" + kPassHlsl;
 }
 
@@ -2611,7 +2635,10 @@ void VulkanBackend::RunPass(Pass p, Image& dst, VkImageView dst_view, VkFormat d
     Alloc cb = Take(CurrentFrame().consts, sizeof(c), ubo_align_);
     if (!pipeline || !cb.cpu) return;
     std::memcpy(cb.cpu, &c, sizeof(c));
-    BeginRendering(dst, dst_view);
+    // These opaque passes write every channel. Tiled resolves must retain the other tiles.
+    const bool full = vp.x == 0 && vp.y == 0 && vp.width == dst.w && vp.height == dst.h &&
+                      scissor.left == 0 && scissor.top == 0 && scissor.right == LONG(dst.w) && scissor.bottom == LONG(dst.h);
+    BeginRendering(dst, dst_view, full ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_LOAD);
     vkCmdBindPipeline(Cmd(), VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     SetViewport(vp.x, vp.y, vp.width, vp.height);
     VkRect2D sc = Rect2D(scissor);
@@ -2654,8 +2681,7 @@ Resolved* VulkanBackend::FindResolved(const xenos::TextureFetch& t, const Textur
 
 // the view a fetch reads with the fetch's swizzle, readable; null where the host holds no texture or not of the
 // dimension the fetch reads, which reads zero
-VkImageView VulkanBackend::TextureView(const TextureBinding& b, const uint32_t fetch[6]) {
-    xenos::TextureFetch t = xenos::DecodeTextureFetch(fetch);
+VkImageView VulkanBackend::TextureView(const TextureBinding& b, const uint32_t fetch[6], const xenos::TextureFetch& t) {
     Resolved* r = FindResolved(t, b);
     uint32_t swizzle = Swizzle(t, r && r->depth_stencil);
     if (r) {
@@ -2906,8 +2932,7 @@ void VulkanBackend::UploadLevel(Image& img, uint32_t layer, uint32_t level, cons
 }
 
 // the fetch constant's filters, overridden by the instruction's where it sets them
-VkSampler VulkanBackend::Sampler(const TextureBinding& b, const uint32_t fetch[6]) {
-    xenos::TextureFetch t = xenos::DecodeTextureFetch(fetch);
+VkSampler VulkanBackend::Sampler(const TextureBinding& b, const xenos::TextureFetch& t, uint32_t border) {
     uint32_t mag = b.mag != kFilterFromFetch ? b.mag : t.mag_filter;
     uint32_t min = b.min != kFilterFromFetch ? b.min : t.min_filter;
     uint32_t mip = b.mip != kFilterFromFetch ? b.mip : t.mip_filter;
@@ -2936,7 +2961,6 @@ VkSampler VulkanBackend::Sampler(const TextureBinding& b, const uint32_t fetch[6
     si.maxLod = mip == 2 ? float(t.mip_min) + 0.25f : float(t.mip_max);
     // fetch dword 5 bits 0 and 1: black, white, then the two YCbCr blacks, which need a colour of their own
     static constexpr float kBorders[4][4] = {{0, 0, 0, 0}, {1, 1, 1, 1}, {0.5f, 0, 0.5f, 0}, {0, 0.5f, 0.5f, 0}};
-    uint32_t border = fetch[5] & 3;
     si.borderColor = border == 1 ? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
     VkSamplerCustomBorderColorCreateInfoEXT custom{VK_STRUCTURE_TYPE_SAMPLER_CUSTOM_BORDER_COLOR_CREATE_INFO_EXT};
     bool reads_border = si.addressModeU == VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER ||
@@ -2954,7 +2978,7 @@ VkSampler VulkanBackend::Sampler(const TextureBinding& b, const uint32_t fetch[6
     return it->second ? it->second : point_;
 }
 
-// a stage's views and samplers as set 1 or 2: written anew only when they differ from the stage's last
+// Always resolve the views and their layout transitions before reusing a set.
 VkDescriptorSet VulkanBackend::BindTextures(const State& s, const ShaderInfo& info, ShaderStage stage,
                                             uint32_t slots) {
     uint32_t side = stage == ShaderStage::Vertex ? 0 : 1;
@@ -2971,12 +2995,13 @@ VkDescriptorSet VulkanBackend::BindTextures(const State& s, const ShaderInfo& in
         ReadFetch(s, b.fetch, fetch);
         xenos::TextureFetch t = xenos::DecodeTextureFetch(fetch);
         uint32_t dim = FlatFetch(b, t) ? uint32_t(xenos::Dimension::D2) : b.dimension;
-        VkImageView view = TextureView(b, fetch);
+        VkImageView view = TextureView(b, fetch, t);
         if (!view) view = dim == 3 ? dummy_[2].view : (dim == 2 ? dummy_[1].view : dummy_[0].view);
         views[i] = view;
-        samplers[i] = Sampler(b, fetch);
+        samplers[i] = Sampler(b, t, fetch[5] & 3);
     }
-    StageSet& last = stage_sets_[side];
+    auto& stage_sets = stage_sets_[side];
+    StageSet& last = stage_sets[Hash64(views, used * sizeof(views[0])) % std::size(stage_sets)];
     bool same = last.set && last.frame == frame_ && std::memcmp(last.views, views, sizeof(views)) == 0 &&
                 std::memcmp(last.samplers, samplers, sizeof(samplers)) == 0;
     if (same) return last.set;
@@ -3072,13 +3097,12 @@ bool VulkanBackend::UploadDirectIndices(const DrawArgs& a, uint32_t& min, uint32
         index_offset_ = kept.offset;
         return true;
     }
-    Alloc ib = Take(CurrentFrame().data, a.count * 4, 4);
+    Alloc ib = Take(CurrentFrame().data, VkDeviceSize(a.count) * (a.index32 ? 4 : 2), 4);
     if (!ib.cpu) return false;
-    auto* out = reinterpret_cast<uint32_t*>(ib.cpu);
     xenos::Endian e = xenos::Endian(a.index_endian);
-    bool swap16 = e == xenos::Endian::Swap8In16;  // of the swaps only 8 in 16 stays within a 16 bit index
-    IndexRange r = a.index32 ? CopyIndices32(a.indices, a.count, e, out)
-                             : CopyIndices16(a.indices, a.count, swap16, out);
+    IndexRange r = a.index32 ? CopyIndices32(a.indices, a.count, e, reinterpret_cast<uint32_t*>(ib.cpu))
+                             : CopyIndices16(a.indices, a.count, e == xenos::Endian::Swap8In16,
+                                             reinterpret_cast<uint16_t*>(ib.cpu));
     if (r.min > r.max) return false;
     min = r.min;
     max = r.max;
@@ -3095,7 +3119,9 @@ bool VulkanBackend::UploadIndices(const DrawArgs& a, VkPrimitiveTopology& topo, 
     index_buffer_ = CurrentFrame().data.chunks.empty() ? VK_NULL_HANDLE
                                                        : CurrentFrame().data.chunks[CurrentFrame().data.at].buffer;
     D3D_PRIMITIVE_TOPOLOGY direct;
+    index_type_ = VK_INDEX_TYPE_UINT32;
     if (a.indices && DirectTopology(a.prim, direct)) {
+        if (!a.index32) index_type_ = VK_INDEX_TYPE_UINT16;
         switch (a.prim) {
             case kPrimPointList: topo = VK_PRIMITIVE_TOPOLOGY_POINT_LIST; break;
             case kPrimLineList: topo = VK_PRIMITIVE_TOPOLOGY_LINE_LIST; break;
@@ -3396,7 +3422,7 @@ void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
     const ShaderInfo& ps_info = ps ? ps->info : kNoPixelShader;
 
     // the draw's uploads fit before either chunk moves on
-    ReserveData(kDrawData);
+    if (!ReserveData(a, vs->info)) return;
     Take(CurrentFrame().consts, 0, 1, kDrawConsts);
     if (a.fences != draw_fences_) {
         draw_fences_ = a.fences;
@@ -3456,12 +3482,14 @@ void VulkanBackend::Draw(const State& s, const DrawArgs& a) {
     VkDescriptorSet sets[3] = {draw_set, vs_set, ps_set};
     bool sets_changed = Latch(binds_.sets, sets);
     if (Latch(binds_.offsets, offsets_) || sets_changed) {
-        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout_, 0, 3, sets, kDrawBuffers,
-                                offsets_);
+        // Only set zero has dynamic offsets.
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, draw_layout_, 0, sets_changed ? 3 : 1,
+                                sets, kDrawBuffers, offsets_);
     }
     bool buffer_changed = Latch(binds_.index_buffer, index_buffer_);
-    if (Latch(binds_.index_offset, index_offset_) || buffer_changed) {
-        vkCmdBindIndexBuffer(cmd, index_buffer_, index_offset_, VK_INDEX_TYPE_UINT32);
+    bool type_changed = Latch(binds_.index_type, index_type_);
+    if (Latch(binds_.index_offset, index_offset_) || buffer_changed || type_changed) {
+        vkCmdBindIndexBuffer(cmd, index_buffer_, index_offset_, index_type_);
     }
     uint32_t query = BeginCountedDraw();
     vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
@@ -3634,8 +3662,8 @@ void VulkanBackend::DropResolved(uint32_t base) {
         DropResolvedImage(entry.second);
         return true;
     });
-    stage_sets_[0] = {};
-    stage_sets_[1] = {};
+    for (auto& stage : stage_sets_)
+        for (auto& entry : stage) entry.set = VK_NULL_HANDLE;
 }
 
 // D3DX copies through guest memory: a resolve's copy is made here and kept like the resolve, any other copy leaves
@@ -3816,15 +3844,6 @@ void VulkanBackend::BlitToSwap(VkImageView src, uint32_t swizzle, uint32_t w, ui
     RunPass(Pass::ResolveFilter, bb, bb.attach, swap_format_, src, c, vp, sc);
 }
 
-// black where the frame's box leaves bars; a swap chain image is an attachment alone
-void VulkanBackend::ClearSwapImage(Image& bb) {
-    BeginRendering(bb, bb.attach);
-    VkClearAttachment a{VK_IMAGE_ASPECT_COLOR_BIT, 0, {}};
-    a.clearValue.color = {{0, 0, 0, 1}};
-    VkClearRect cr{{{0, 0}, {bb.w, bb.h}}, 0, 1};
-    vkCmdClearAttachments(Cmd(), 1, &a, 1, &cr);
-}
-
 uint64_t VulkanBackend::MakeUiTexture(uint32_t width, uint32_t height, const uint8_t* rgba) {
     if (!linear_) return 0;
     VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
@@ -3903,19 +3922,24 @@ void VulkanBackend::ShowFrame(const xenos::TextureFetch& t) {
         Submit(false);
         return;
     }
-    Image& bb = swap_images_[index];
-    bb.layout = VK_IMAGE_LAYOUT_UNDEFINED;
-    ClearSwapImage(bb);
+    // Transition the source before opening the swap attachment so the clear
+    // and blit share one rendering instance.
+    VkImageView source = VK_NULL_HANDLE;
+    uint32_t w = t.width, h = t.height;
     auto resolved = resolved_.find(ResolvedKey(t.base, 0));
     if (resolved != resolved_.end() && resolved->second.img.image) {
         Resolved& r = resolved->second;
-        uint32_t w = uint32_t(std::ceil(r.width * r.scale));
-        uint32_t h = uint32_t(std::ceil(r.height * r.scale));
+        w = uint32_t(std::ceil(r.width * r.scale));
+        h = uint32_t(std::ceil(r.height * r.scale));
         Transition(r.img, kReadOnly);
-        BlitToSwap(View(r.img, VK_IMAGE_VIEW_TYPE_2D, kIdentitySwizzle), Swizzle(t), w, h, index);
+        source = View(r.img, VK_IMAGE_VIEW_TYPE_2D, kIdentitySwizzle);
     } else if (Texture* tex = EnsureTexture(t)) {
-        BlitToSwap(View(tex->img, VK_IMAGE_VIEW_TYPE_2D, kIdentitySwizzle), Swizzle(t), t.width, t.height, index);
+        source = View(tex->img, VK_IMAGE_VIEW_TYPE_2D, kIdentitySwizzle);
     }
+    Image& bb = swap_images_[index];
+    bb.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    BeginRendering(bb, bb.attach, VK_ATTACHMENT_LOAD_OP_CLEAR);  // black bars outside the picture
+    if (source) BlitToSwap(source, Swizzle(t), w, h, index);
     RenderUi(index);
     Transition(bb, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR);
     Presenting p{CurrentFrame().acquired, rendered_[index]};

@@ -10,7 +10,7 @@ $common = @('/nologo','/platform:x64','/optimize+','/warnaserror+','/codepage:65
 foreach ($assembly in 'System','System.Core','System.Xaml','WPF\PresentationFramework','WPF\PresentationCore','WPF\WindowsBase') {
     $common += "/reference:$framework\$assembly.dll"
 }
-$ui = @("/resource:$source\MainWindow.xaml,Wet.MainWindow","/resource:$source\wet.cur,Wet.Cursor",
+$ui = @("/reference:$framework\System.Windows.Forms.dll","/resource:$source\MainWindow.xaml,Wet.MainWindow","/resource:$source\wet.cur,Wet.Cursor",
     "/resource:$source\wet.ico,Wet.Icon","$source\Launcher.cs","$source\Controller.cs","$source\Poster.cs","$source\Title.cs","$source\Updates.cs")
 if ($Testing) {
     $stage = Join-Path $source 'test-output'

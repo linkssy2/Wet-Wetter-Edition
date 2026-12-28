@@ -82,7 +82,11 @@ def compile_guest(root: Path, xex: Path, dest: Path) -> None:
                 raise RuntimeError(f"{label} failed ({result.returncode}). See {log}.")
             _check_cancel()
 
-        run("XEXRecomp", [kit / "xex_recomp.exe", kit / "config/game.toml", xex.resolve(),
+        # The translator reads narrow argv. Keep the user's install path in the wide working directory.
+        source = xex.resolve()
+        if source.is_relative_to(work.parent):
+            source = Path("..") / source.relative_to(work.parent)
+        run("XEXRecomp", [kit / "xex_recomp.exe", kit / "config/game.toml", source,
                           ".", "--xdk", kit / "xdk"])
         with (work / "ppc_func_mapping.cpp").open("rb") as mapping:
             if (b"PPCEntryPoint = 0x8303B668u;" not in mapping.read(1024)

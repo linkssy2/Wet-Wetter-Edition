@@ -1,4 +1,4 @@
-# Installing Wet: Wetter Edition 0.1.2
+# Installing Wet: Wetter Edition 0.1.3
 
 [Windows player guide](../tools/release/Read%20me.md) · [Linux player guide](../linux/README.md) · [Controls](../CONTROLS.md) · [Troubleshooting](#troubleshooting)
 
@@ -6,7 +6,7 @@
 
 Use a writable folder. Keep the original disc image and any existing saves backed up. Check that you have the Xbox 360 base disc with title ID `425307DB`, media ID `666E3BB8`, revision 3. The launcher checks the files before building. Give setup one ISO or a complete extracted disc folder containing `default.xex`.
 
-Compare your download’s SHA-256 with the [0.1.2 release notes](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.2). Use `Get-FileHash .\Wet-Wetter-Edition-0.1.2-windows.zip -Algorithm SHA256` in PowerShell or `sha256sum Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage` on Linux.
+Compare your download’s SHA-256 with the [0.1.3 release notes](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.3). Use `Get-FileHash .\Wet-Wetter-Edition-0.1.3-windows.zip -Algorithm SHA256` in PowerShell or `sha256sum Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage` on Linux.
 
 ## RecompLauncher
 
@@ -24,11 +24,18 @@ RecompLauncher supplies the `recompdata` folder. Setup keeps its own verified co
 
 Windows keeps saves and settings in `game` by default. The Linux AppImage stores its data under `$XDG_DATA_HOME/Wet-Wetter-Edition`, normally `~/.local/share/Wet-Wetter-Edition`.
 
-To use a custom folder on either platform, set `WET_DATA` to the same absolute writable directory before setup and each launch. Choose an empty folder on a drive that allows executables. This directory holds `settings.toml`, `hdd`, `cache`, `logs`, `assets/installed` and the compiled game. Back up `hdd` and `settings.toml` before moving. `RECOMPLAUNCHER_DATA` takes priority when both variables are set.
+To install on an SD card or another drive, choose the destination before **Install**.
+
+- **Steam Deck and Linux** · Open the AppImage in Desktop Mode and choose **Install folder → Browse**. Select the mounted card and confirm **Use folder**. If the card is missing from the sidebar, see [Steam Deck and SD cards](../linux/README.md#steam-deck-and-sd-cards).
+- **Windows** · Open **WET Launcher.exe → Game files → Choose install folder**, select the drive or folder and confirm.
+
+Selecting a parent folder creates a dedicated `Wet-Wetter-Edition` subfolder. The launcher also recognizes an existing WET data folder. The selected drive must allow writing and execution. The choice persists for direct play. The program stays in its original location. The chosen folder holds `settings.toml`, `hdd`, `cache`, `logs`, `assets/installed` and the compiled game. Switching locations leaves the previous files untouched. Back up `hdd` and `settings.toml` before transferring your progress.
+
+If you unplug the drive, reconnect it before playing. To return to the original location, select **Use default** on Linux or **Use portable folders** on Windows. Setting `WET_DATA` explicitly overrides the saved folder. `RECOMPLAUNCHER_DATA` takes priority over both.
 
 ## Windows
 
-1. Extract `Wet-Wetter-Edition-0.1.2-windows.zip` and open the resulting `Wet-Wetter-Edition-0.1.2` folder. Keep `game`, `support`, `assets`, both executables and `recomplauncher.json` together.
+1. Extract `Wet-Wetter-Edition-0.1.3-windows.zip` and open the resulting `Wet-Wetter-Edition-0.1.3` folder. Keep `game`, `support`, `assets`, both executables and `recomplauncher.json` together.
 2. Put your ISO in `assets` and open **WET Launcher.exe**. To select your files elsewhere, use **Game files → Choose ISO or extracted game** in the launcher.
 3. Select **Install**, then confirm **Install** after verification. Setup prepares Direct3D 12, Direct3D 11 and Vulkan shaders. It also prepares pipelines on supported Direct3D 12 systems.
 4. Choose **Play**. You can use **Play WET.exe** after the first installation. To exit in game, choose **Quit to Desktop** and confirm.
@@ -40,8 +47,8 @@ Use an x86-64-v2 processor, Vulkan 1.3 driver, Python 3.10 or later, GTK 3 and P
 If you use the old 0.1 Linux launcher, follow [Linux from 0.1](#linux-from-01) before starting. In the AppImage folder, run these commands.
 
 ```sh
-chmod +x Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage
-./Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage
+chmod +x Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage
+./Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage
 ```
 
 Choose **Game files** and select your ISO or `default.xex` from a complete disc folder. Choose **Install** to build WET and prepare Vulkan shaders. Start with **Play** or pass `--play` next time. If FUSE is unavailable, add `--appimage-extract-and-run` as the first argument. See the [Linux guide](../linux/README.md) for terminal setup.
@@ -50,7 +57,7 @@ Choose **Game files** and select your ISO or `default.xex` from a complete disc 
 
 For managed installations, follow the [RecompLauncher backup steps](#recomplauncher). The instructions below cover standalone installations.
 
-**Upgrading from 0.1.1?** Back up `hdd` and `settings.toml` with WET closed. In the 0.1.2 launcher, choose **Prepare** or **Install** when prompted. Setup recompiles the game and regenerates the Extra Content menu. If asked for a source, select your ISO or `assets/installed/disc/default.xex` from a complete installation. When moving saves to a new folder, leave the old `WET.dll`, `WET.so` and generated menus behind.
+**Upgrading from 0.1.1 or 0.1.2?** Back up `hdd` and `settings.toml` with WET closed. In the 0.1.3 launcher, choose **Prepare** or **Install** when prompted. Setup recompiles the game and regenerates the Extra Content menu. If asked for a source, select your ISO or `assets/installed/disc/default.xex` from a complete installation. When moving saves to a new folder, leave the old `WET.dll`, `WET.so` and generated menus behind.
 
 ### Linux from 0.1
 
@@ -68,7 +75,7 @@ For later Linux updates, close WET, back up the data folder and replace the AppI
 The 0.1 launcher cannot detect the new `-windows.zip` filename. Make this one-time upgrade manually.
 
 1. Close WET and the launcher. Back up `game/hdd` and `game/settings.toml` from the 0.1 installation.
-2. Extract `Wet-Wetter-Edition-0.1.2-windows.zip` into a new writable folder. Open `Wet-Wetter-Edition-0.1.2/WET Launcher.exe`.
+2. Extract `Wet-Wetter-Edition-0.1.3-windows.zip` into a new writable folder. Open `Wet-Wetter-Edition-0.1.3/WET Launcher.exe`.
 3. In **Game files**, choose your original ISO or `default.xex` from the complete old disc folder, usually `assets/installed/disc`. Follow the [Windows installation steps](#windows).
 4. After setup, close the launcher and game. Copy the backed-up `hdd` folder and `settings.toml` into the new installation’s `game` folder or your [custom data folder](#standalone-data).
 5. Launch WET and confirm your campaign and settings are intact before removing the old installation.
@@ -90,6 +97,6 @@ Starting with 0.1.1, the launcher recognizes the `-windows.zip` filename. Close 
 
 ## Diagnostics
 
-On Windows open **Settings → Diagnostics for the next game**. On Linux run `./Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage --play --diagnostics`. Play until the issue occurs, then close WET. Check `logs/wet.log` in your [data folder](#standalone-data). The previous three reports are kept as `wet.1.log` through `wet.3.log` alongside the current log. Normal play keeps diagnostic traces off. Setup, updates and errors can produce separate logs.
+On Windows open **Settings → Diagnostics for the next game**. On Linux run `./Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage --play --diagnostics`. Play until the issue occurs, then close WET. Check `logs/wet.log` in your [data folder](#standalone-data). The previous three reports are kept as `wet.1.log` through `wet.3.log` alongside the current log. Normal play keeps diagnostic traces off. Setup, updates and errors can produce separate logs.
 
 Include the edition version, operating system, graphics driver and renderer, chapter, action and whether the problem repeats. For sound issues include your speaker layout. Redact private details from logs. [Open an issue](https://github.com/linkssy2/Wet-Wetter-Edition/issues).

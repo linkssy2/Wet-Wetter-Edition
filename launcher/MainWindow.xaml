@@ -224,9 +224,14 @@
     <StackPanel x:Name="GameFiles" Visibility="Collapsed">
      <Button x:Name="Verify" Content="Verify installed files"/>
      <Button x:Name="Scan" Content="Check source ISO"/>
-     <Button x:Name="Install" Content="INSTALL" Style="{StaticResource Action}" Visibility="Collapsed"/>
      <Button x:Name="Build" Content="Rebuild WET"/>
      <Button x:Name="ResetSource" Content="Reset source" Visibility="Collapsed"/>
+     <Button x:Name="ChooseFolder" Content="Choose install folder…" Visibility="Collapsed"/>
+     <Button x:Name="DefaultFolder" Content="Use portable folders" Visibility="Collapsed"/>
+     <TextBlock x:Name="Location" Visibility="Collapsed" FontSize="14" Margin="13,2,0,4"
+                TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Paper}"
+                ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/>
+     <Button x:Name="Install" Content="INSTALL" Style="{StaticResource Action}" Visibility="Collapsed"/>
      <Button x:Name="Refresh" Content="Refresh status" Visibility="Collapsed"/>
      <Button x:Name="Cancel" Content="Cancel verification" Visibility="Collapsed"/>
      <Button x:Name="SetupLog" Content="View setup log"/>

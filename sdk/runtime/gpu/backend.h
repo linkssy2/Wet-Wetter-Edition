@@ -22,6 +22,7 @@ namespace gpu {
 struct DrawPart {
     DrawArgs args;
     const uint8_t* fetch;
+    const State* state = nullptr;  // snapshot if this material came from an earlier draw
 };
 inline bool (*g_edit_draw)(const State&, const DrawArgs&, uint64_t frame, std::span<const DrawPart>&) = nullptr;
 

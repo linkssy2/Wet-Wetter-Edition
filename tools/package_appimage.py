@@ -31,15 +31,10 @@ set -eu
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 export APPDIR="$here" WET_APPIMAGE=1
 if [ -n "${RECOMPLAUNCHER_DATA:-}" ]; then
-    WET_DATA=$RECOMPLAUNCHER_DATA
-elif [ -z "${WET_DATA:-}" ]; then
-    case "${XDG_DATA_HOME:-}" in
-        /*) WET_DATA="$XDG_DATA_HOME/Wet-Wetter-Edition" ;;
-        *) WET_DATA="${HOME:?Set HOME or WET_DATA}/.local/share/Wet-Wetter-Edition" ;;
-    esac
+    export WET_DATA=$RECOMPLAUNCHER_DATA
 fi
-case "$WET_DATA" in
-    /*) export WET_DATA ;;
+case "${WET_DATA:-}" in
+    /*|"") ;;
     *) echo "Choose an absolute WET data folder." >&2; exit 2 ;;
 esac
 case "${1:-}" in

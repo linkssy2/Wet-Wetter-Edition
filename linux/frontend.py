@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import struct
 import subprocess
 import sys
@@ -12,18 +13,41 @@ import threading
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2] if HERE.parent.name == "payload" else HERE.parent
-sys.path.insert(0, str(HERE.parent / "tools"))
+sys.path[:0] = [str(HERE), str(HERE.parent / "tools")]
+import install_folder
 from portable import ensure_storage, storage
 
 BUNDLE = ROOT / "game"
-GAME, ASSETS = storage(ROOT)
+GAME = ASSETS = None
 TITLE = "Wet: Wetter Edition"
 SETUP = [sys.executable, "-I", "-B", "-u", HERE / "setup.py"]
 PAYLOAD = ROOT / "support/payload"
 
 
 def game_environment():
-    return {k: v for k, v in os.environ.items() if k not in ("WET_DIAGNOSTICS", "WET_GITHUB_TOKEN")}
+    env = {k: v for k, v in os.environ.items() if k not in ("WET_DIAGNOSTICS", "WET_GITHUB_TOKEN")}
+    if ASSETS == GAME / "assets":
+        env["WET_DATA"] = str(GAME)
+    return env
+
+
+def use_folder(path, save=False):
+    global GAME, ASSETS
+    target = install_folder.default() if save and path is None else path
+    if target is None:
+        game, assets = storage(ROOT)
+    else:
+        game = target.parent.resolve() / target.name
+        assets = game / "assets"
+    if save and path is not None:
+        if not path.parent.is_dir():
+            raise ValueError("Reconnect the drive before choosing this folder.")
+        if ASSETS and path.is_relative_to(ASSETS / "installed"):
+            raise ValueError("Choose a folder outside the installed game files.")
+    ensure_storage(ROOT, game, assets)
+    if save:
+        install_folder.remember(path)
+    GAME, ASSETS = game, assets
 
 
 def ready():
@@ -141,7 +165,7 @@ CSS = b"""
 """
 
 
-def gui():
+def gui(folder_error=None):
     recomp = os.environ.get("RECOMPLAUNCHER") == "1"
     managed = recomp or os.environ.get("WET_APPIMAGE") == "1"
     try:
@@ -183,6 +207,9 @@ def gui():
     panel.pack_start(title, False, False, 0)
     buttons = Gtk.Box(spacing=10)
     panel.pack_start(buttons, False, False, 0)
+    location = Gtk.Label(xalign=0, ellipsize=2, max_width_chars=72)
+    location.get_style_context().add_class("status")
+    panel.pack_start(location, False, False, 0)
     status = Gtk.Label(xalign=0, ellipsize=3, max_width_chars=72)
     status.get_style_context().add_class("status")
     panel.pack_start(status, False, False, 0)
@@ -255,6 +282,12 @@ def gui():
             start("update" if offer else "check")
 
     def start(action):
+        if not install_folder.fixed() and ASSETS == GAME / "assets":
+            try:
+                install_folder.available(GAME)
+            except (OSError, ValueError) as error:
+                say(str(error))
+                return
         buttons.set_sensitive(False)
         updating = action in ("check", "update")
         say("Checking GitHub releases…" if updating else "Starting WET…" if action == "play" else "Checking game files…")
@@ -278,7 +311,7 @@ def gui():
                         command.extend(["--game", source])
                     last = ""
                     with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                          env=None if updating else game_environment(),
+                                          env=game_environment(),
                                           encoding="utf-8", errors="replace") as child:
                         for line in child.stdout:
                             if line.strip():
@@ -320,6 +353,83 @@ def gui():
             say(f"Selected {source}")
             refresh_art()
         dialog.destroy()
+
+    def refresh_folder():
+        nonlocal folder_error
+        for item in (main, files, repair, settings):
+            item.set_sensitive(not folder_error)
+        if folder_error:
+            location.set_text("Install folder unavailable")
+            say(folder_error)
+            folder.grab_focus()
+            return
+        label = f"Install folder: {GAME}"
+        if install_folder.fixed():
+            label += " (RecompLauncher)" if recomp or os.getenv("RECOMPLAUNCHER_DATA") else " (WET_DATA)"
+        location.set_text(label)
+        location.set_tooltip_text(label)
+        installed = ready()
+        finished(True, "Ready to play." if installed else "Choose Game files to select your WET ISO or default.xex.", installed)
+        if source:
+            main.set_label("Install")
+            repair.set_label("Verify source")
+            say(f"Selected {source}")
+        refresh_art()
+
+    def choose_folder():
+        nonlocal folder_error
+        dialog = Gtk.MessageDialog(transient_for=window, modal=True, text="Install folder")
+        dialog.format_secondary_text("Choose a drive or folder for game files, saves, settings and caches. "
+                                     "Changing folders leaves existing files in place.")
+        dialog.add_button("_Cancel", Gtk.ResponseType.CANCEL)
+        dialog.add_button("Use _default", 1)
+        dialog.add_button("_Browse…", Gtk.ResponseType.OK).grab_focus()
+        response = dialog.run()
+        dialog.destroy()
+        if response not in (1, Gtk.ResponseType.OK):
+            return
+        try:
+            target = None
+            if response == Gtk.ResponseType.OK:
+                picker = Gtk.FileChooserDialog(title="Choose a drive or folder", transient_for=window,
+                                               action=Gtk.FileChooserAction.SELECT_FOLDER)
+                picker.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Select", Gtk.ResponseType.OK)
+                picker.set_local_only(True)
+                picker.set_default_response(Gtk.ResponseType.OK)
+                for root in (Path("/run/media"), Path("/run/media") / Path.home().name):
+                    if root.is_dir():
+                        try:
+                            picker.add_shortcut_folder(str(root))
+                        except GLib.Error:
+                            pass  # Already listed by the desktop.
+                try:
+                    if picker.run() != Gtk.ResponseType.OK:
+                        return
+                    directory = picker.get_filename()
+                    if not directory:
+                        raise ValueError("Choose a local drive or folder.")
+                    target = install_folder.destination(Path(directory))
+                finally:
+                    picker.destroy()
+            actual = target or install_folder.default() or BUNDLE
+            parent = actual
+            while not parent.exists() and parent != parent.parent:
+                parent = parent.parent
+            free = shutil.disk_usage(parent).free / 2**30
+            confirm = Gtk.MessageDialog(transient_for=window, modal=True, text="Use this install folder?")
+            confirm.format_secondary_text(f"{actual}\n\n{free:.1f} GiB free. Existing files stay in their current folder.")
+            confirm.add_buttons("_Cancel", Gtk.ResponseType.CANCEL, "_Use folder", Gtk.ResponseType.OK)
+            confirm.set_default_response(Gtk.ResponseType.OK)
+            result = confirm.run()
+            confirm.destroy()
+            if result != Gtk.ResponseType.OK:
+                return
+            use_folder(target, save=True)
+            folder_error = None
+            refresh_folder()
+        except (OSError, ValueError) as error:
+            say(str(error))
+            folder.grab_focus()
 
     def button(label, action):
         item = Gtk.Button(label=label)
@@ -376,10 +486,11 @@ def gui():
             return False
         return True
 
-    sys.path.insert(0, str(HERE))
     from language import game_language
     main = button("Install", lambda: start("play" if main.get_label() == "Play" else "prepare"))
-    button("Game files", choose)
+    files = button("Game files", choose)
+    folder = button("Install folder", choose_folder)
+    folder.set_sensitive(not install_folder.fixed())
     repair = button("Verify source", lambda: start("verify-files" if repair.get_label() == "Verify files"
                                                   else "verify-source"))
     settings = button("Settings", lambda: show_settings(True))
@@ -399,9 +510,7 @@ def gui():
     controller(window, buttons, navigate, GLib)
     window.show_all()
     show_settings(False)
-    installed = ready()
-    finished(True, "Ready to play." if installed else "Choose Game files to select your WET ISO or default.xex.", installed)
-    refresh_art()
+    refresh_folder()
     Gtk.main()
     return 0
 
@@ -415,7 +524,12 @@ def main():
     if args.diagnostics and not args.play:
         parser.error("Use --diagnostics with --play.")
     try:
-        ensure_storage(ROOT, GAME, ASSETS)
+        try:
+            use_folder(install_folder.selected())
+        except (OSError, ValueError) as error:
+            if install_folder.fixed() or (args.play and not args.setup_if_needed):
+                raise
+            return gui(str(error))
         if args.play:
             child = launch(args.setup_if_needed, args.diagnostics)
             if child:

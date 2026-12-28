@@ -44,7 +44,7 @@ unsigned Joint(unsigned id) {
 
 struct Material {
     unsigned id{};
-    std::vector<uint8_t> original, tucked, vertices, indices, upper;
+    std::vector<uint8_t> original, tucked, vertices, indices, upper, upperStrip;
     std::vector<unsigned> joints;
     std::array<Matrix, 52 * 2 + 64> bank{};
     std::array<StreamFetch, 32> streams{};
@@ -91,11 +91,16 @@ struct Material {
             if (a == b || b == c || a == c) continue;
             if (!(n & 1)) std::swap(a,b);
             auto keep = [&](unsigned k) { return Float(tucked.data() + 56*k + 20) >= 1.00f; };
-            if (keep(a) && keep(b) && keep(c))
+            if (keep(a) && keep(b) && keep(c)) {
                 for (auto k : {a,b,c}) {
                     upper.push_back(uint8_t(k >> 8));
                     upper.push_back(uint8_t(k));
                 }
+                // Rage only has a prepared strip pipeline. Restart after each
+                // clipped triangle so its winding matches the lit triangle list.
+                upperStrip.insert(upperStrip.end(), upper.end() - 6, upper.end());
+                upperStrip.insert(upperStrip.end(), 2, 0xff);
+            }
         }
     }
 };
@@ -106,8 +111,11 @@ struct Wardrobe {
     Material materials[3];
     std::array<Matrix, 141> pose{};
     Fetches face{};
-    DrawPart draws[3]{};
-    uint64_t jacketFrame = UINT64_MAX, pantsFrame = UINT64_MAX;
+    DrawPart draws[4]{};
+    State shirtState;
+    uint8_t constants[512 * 16], bools[8 * 4], loops[32 * 4];
+    uint64_t sampleFrame = UINT64_MAX;
+    unsigned sampled = 0, shirtBank = 0;
     bool ready = false;
 
     bool Load() {
@@ -126,55 +134,77 @@ struct Wardrobe {
     }
 
     template<size_t N>
-    bool Sample(const State& s, const DrawArgs& a, unsigned slot, const uint8_t (&ids)[N]) {
-        if (s.vs->info.fetches.size() <= slot) return false;
+    bool Sample(const State& s, const DrawArgs& a, unsigned slot, const uint8_t (&ids)[N],
+                uint64_t frame, unsigned bit) {
         const auto& stream = a.streams[slot];
         if (!stream.data || stream.first || stream.size != 3*N*48 || stream.fetch.stride != 16 ||
             stream.endian != 2 || stream.fetch.address || stream.fetch.format != 0xE6) return false;
         const float row = Float(s.consts + 9*16);
         if (row != 0 && row != N*3 && row != N*6) return false;
+        if (sampleFrame != frame || (sampled & bit)) sampled = 0;
+        sampleFrame = frame;
+        sampled |= bit;
         auto* palette = stream.data + uint32_t(row)*16;
         for (unsigned j = 0; j < N; ++j) std::memcpy(pose[ids[j]].data(), palette + j*48, 48);
         return true;
     }
 
-    void DrawBody(const State& s, const DrawArgs& a, unsigned index, unsigned outfit, uint64_t frame) {
+    // The camera can sort the shirt ahead of either other skinning palette.
+    // Keep its shader and constants, not the guest's mutable constant pointers.
+    void SaveShirt(const State& s) {
+        shirtState = s;
+        std::memcpy(constants, s.consts, sizeof constants);
+        if (s.bools) std::memcpy(bools, s.bools, sizeof bools);
+        if (s.loops) std::memcpy(loops, s.loops, sizeof loops);
+        shirtState.consts = constants;
+        shirtState.bools = s.bools ? bools : nullptr;
+        shirtState.loops = s.loops ? loops : nullptr;
+        shirtState.fetch = nullptr; // each material owns its fetches
+    }
+
+    void PrepareBody(const State& s, const DrawArgs& a, unsigned slot, unsigned index, unsigned outfit, bool defer) {
         auto& m = materials[index];
         const bool pants = outfit == 3;
-        const auto& ib = pants ? m.upper : m.indices;
-        m.vertices = pants ? m.tucked : m.original;
-        secondary::ApplyMotion(m.vertices, frame);
-        unsigned bank = unsigned(Float(s.consts + 9*16)) / 3;
-        for (unsigned j = 0; j < m.joints.size(); ++j) m.bank[bank+j] = pose[m.joints[j]];
+        const bool rage = slot == kRagePalette;
+        const auto& ib = pants ? (rage ? m.upperStrip : m.upper) : m.indices;
         const unsigned count = unsigned(s.vs->info.fetches.size());
         for (unsigned j = 0; j < count; ++j) {
             auto& v = m.streams[j] = a.streams[j];
             if (v.data == a.streams[0].data) {
                 v.data = m.vertices.data();
                 v.size = uint32_t(m.vertices.size());
-            } else if (v.data == a.streams[7].data) {
+            } else {
                 v.data = m.bank.front().data();
                 v.size = sizeof m.bank;
             }
         }
         std::memcpy(m.fetches.data(), s.fetch, m.fetches.size());
-        textures.Bind(m.fetches.data(), m.id, outfit == 2);
+        if (!rage) textures.Bind(m.fetches.data(), m.id, outfit == 2);
         auto& part = draws[index];
-        part = {a, m.fetches.data()};
+        part = {a, m.fetches.data(), defer ? &shirtState : nullptr};
         part.args.streams = m.streams.data();
         part.args.indices = ib.data();
         part.args.count = uint32_t(ib.size()/2);
-        if (pants) part.args.prim = kPrimTriangleList;
+        if (pants && !rage) part.args.prim = kPrimTriangleList;
+    }
+
+    void DrawBody(unsigned index, unsigned outfit, uint64_t frame) {
+        auto& m = materials[index];
+        const bool pants = outfit == 3;
+        const auto& source = pants ? m.tucked : m.original;
+        std::memcpy(m.vertices.data(), source.data(), source.size());
+        secondary::ApplyMotion(m.vertices, frame);
+        for (unsigned j = 0; j < m.joints.size(); ++j) m.bank[shirtBank + j] = pose[m.joints[j]];
 #ifdef WET_REPLAY
         static const bool timing = std::getenv("WET_FRAME_TIMES") != nullptr;
         if (timing) return;
         unsigned moved[2]{};
         for (size_t p = 16; p < m.vertices.size(); p += 56) {
-            const auto* bind = (pants ? m.tucked : m.original).data() + p;
+            const auto* bind = source.data() + p;
             if (std::memcmp(bind, m.vertices.data() + p, 12)) ++moved[Float(bind + 4) < 1.15f];
         }
         LOGR("WET wardrobe: %llu outfit %u mat %u count %u moved %u %u %016llX", frame, outfit, m.id,
-             part.args.count, moved[0], moved[1], gpu::Hash64(m.vertices.data(), m.vertices.size()));
+             draws[index].args.count, moved[0], moved[1], gpu::Hash64(m.vertices.data(), m.vertices.size()));
 #endif
     }
 };
@@ -187,32 +217,48 @@ void Prepare(const std::filesystem::path& disc) {
     wardrobe.archive = ReadArchive(disc);
 }
 
-bool Replace(Section section, unsigned outfit, const State& s, const DrawArgs& a, uint64_t frame, std::span<const DrawPart>& parts) {
+bool Replace(Skin skin, unsigned outfit, const State& s, const DrawArgs& a, uint64_t frame, std::span<const DrawPart>& parts) {
     if (!s.consts || !s.fetch || !s.ps || !a.indices || a.index32 || a.base_vertex ||
         a.prim != kPrimTriangleStrip) return false;
     auto& w = wardrobe;
-    if (section == Section::Jacket) {
-        if (!w.Sample(s, a, 8, jacket) || !w.Load()) return false;
-        w.jacketFrame = frame;
-        w.pantsFrame = UINT64_MAX;
-        return true;
-    }
-    if (!w.ready || w.jacketFrame != frame) return false;
-    if (outfit != 2 && section == Section::Face) {
+    const auto [section, slot] = skin;
+    const auto count = s.vs->info.fetches.size();
+    if (section == Section::Shadow || slot >= count || count > w.materials[0].streams.size() || !w.Load())
+        return false;
+    if (section == Section::Face) {
+        if (outfit == 2) return false;
         std::memcpy(w.face.data(), s.fetch, w.face.size());
         w.textures.Bind(w.face.data(), 2, false);
-        w.draws[0] = {a, w.face.data()};
-        parts = {w.draws, 1};
+        w.draws[3] = {a, w.face.data()};
+        parts = {w.draws + 3, 1};
         return true;
     }
-    if (section == Section::Trousers) {
-        if (!w.Sample(s, a, 7, trousers)) return false;
-        w.pantsFrame = frame;
-        return outfit != 3;
+    constexpr unsigned coat = 1, legs = 2, top = 4, complete = coat | legs | top;
+    if (section == Section::Jacket) {
+        if (!w.Sample(s, a, slot, jacket, frame, coat)) return false;
+    } else if (section == Section::Trousers) {
+        if (!w.Sample(s, a, slot, trousers, frame, legs)) return false;
+    } else if (section == Section::Shirt) {
+        // A deferred draw must reference only our replacement vertices and bones.
+        for (const auto& stream : std::span(a.streams, count)) {
+            if (stream.first || (stream.data != a.streams[0].data && stream.data != a.streams[slot].data))
+                return false;
+        }
+        if (!w.Sample(s, a, slot, shirt, frame, top)) return false;
+        w.shirtBank = unsigned(Float(s.consts + 9*16)) / 3;
+        const bool defer = w.sampled != complete;
+        if (defer) w.SaveShirt(s);
+        for (unsigned i = 0; i < 3; ++i) w.PrepareBody(s, a, slot, i, outfit, defer);
+    } else {
+        return false;
     }
-    if (section != Section::Shirt || w.pantsFrame != frame || !w.Sample(s, a, 7, shirt)) return false;
-    for (unsigned i = 0; i < 3; ++i) w.DrawBody(s, a, i, outfit, frame);
-    parts = w.draws;
+    // Wounded keeps the gameplay trousers even if they complete the pose.
+    const bool keep = section == Section::Trousers && outfit == 3;
+    if (w.sampled != complete) return !keep;
+    w.sampled = 0;
+    for (unsigned i = 0; i < 3; ++i) w.DrawBody(i, outfit, frame);
+    if (keep) w.draws[3] = {a, s.fetch};
+    parts = {w.draws, keep ? 4u : 3u};
     return true;
 }
 } // namespace wet::outfits

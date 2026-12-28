@@ -92,7 +92,8 @@ def inputs(build, temp):
                                b"Choose Install and keep your original media backed up.\n")
     yield "game/linux/wet.cur", ROOT / "launcher/wet.cur"
     yield "game/linux/WET.png", icon()
-    for name in ("frontend.py", "setup.py", "build_guest.py", "recomplauncher.sh", "language.py", "update_layout.py"):
+    for name in ("frontend.py", "setup.py", "build_guest.py", "recomplauncher.sh", "language.py", "update_layout.py",
+                 "install_folder.py"):
         yield LAUNCHER + "/" + name, ROOT / "linux" / name
     yield PAYLOAD + "/release.json", release
     for name in ("check_updates.py", "install_update.py"):

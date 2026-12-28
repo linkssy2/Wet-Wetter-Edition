@@ -170,22 +170,6 @@ void FillDrawConstants(const State& s, uint32_t width, uint32_t height, float sc
     }
 }
 
-// 16 bit indices widened, a strip cut as the host's 32 bit one; their range without cuts, in one branch free pass
-IndexRange CopyIndices16(const uint8_t* in, uint32_t count, bool swap, uint32_t* out) {
-    uint16_t lo = 0xFFFF;
-    uint16_t hi = 0;
-    for (uint32_t i = 0; i < count; i++) {
-        uint16_t v;
-        std::memcpy(&v, in + i * 2, 2);
-        v = swap ? __builtin_bswap16(v) : v;
-        bool cut = v == 0xFFFF;
-        lo = std::min(lo, v);
-        hi = std::max(hi, uint16_t(cut ? 0 : v));
-        out[i] = cut ? 0xFFFFFFFFu : v;
-    }
-    return {lo, hi};
-}
-
 IndexRange CopyIndices32(const uint8_t* in, uint32_t count, xenos::Endian e, uint32_t* out) {
     auto swap8in16 = [](uint32_t v) { return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8; };
     auto swap8in32 = [](uint32_t v) { return __builtin_bswap32(v); };

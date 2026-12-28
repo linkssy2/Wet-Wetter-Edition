@@ -89,9 +89,9 @@ void WarmGameShaders(const std::filesystem::path& assets) {
     }
     // Run the current translator and title hooks at startup. Otherwise even
     // a cache hit has to regenerate the entire HLSL string at first draw.
-    // PreparedShader stores keys, not bytecode. On Linux the only target is SPIR-V.
+    // Prepare lookup keys for the selected renderer. Other targets translate on demand.
 #ifdef _WIN32
-    constexpr auto target = ShaderTarget::Dxil;
+    const auto target = app::Get().renderer == app::Renderer::Vulkan ? ShaderTarget::Spirv : ShaderTarget::Dxil;
 #else
     constexpr auto target = ShaderTarget::Spirv;
 #endif
@@ -121,11 +121,8 @@ void WarmGameShaders(const std::filesystem::path& assets) {
     });
     for (auto& shader : shaders)
         if (!shader.dxil.empty()) gpu::RegisterPreparedShader(std::move(shader));
-#ifdef _WIN32
-    LOGR("WET: prepared linkage and D3D12 cache keys for %zu variants", std::size(kVariants));
-#else
-    LOGR("WET: prepared linkage and %s cache keys for %zu variants", "Vulkan", std::size(kVariants));
-#endif
+    LOGR("WET: prepared linkage and %s cache keys for %zu variants",
+         target == ShaderTarget::Spirv ? "Vulkan" : "D3D12", std::size(kVariants));
 }
 
 int PrepareGameShaders(const std::filesystem::path& assets) {

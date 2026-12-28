@@ -221,6 +221,7 @@ int main(int argc,char** argv) {
     if(!kernel::Boot(game.xex,game.update,IMAGE_XEX,game.dir.string(),data.string())){
         const std::string message="The game failed to start. Check the installation and error log.";
         app::Error(message.c_str());return 1;}
+    game={};
     bool running=true;
     while(running) {
         SDL_Event e{};

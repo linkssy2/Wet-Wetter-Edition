@@ -20,14 +20,14 @@
     }
   ],
   "prepare": {
-    "program": ["Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage", "Play WET.exe", "support/payload/linux/recomplauncher.sh"],
+    "program": ["Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage", "Play WET.exe", "support/payload/linux/recomplauncher.sh"],
     "args": ["prepare", "--game={input:game}"],
     "label": "Verify the disc, build WET and prepare shaders",
     "keeps_copy": true,
     "done": ["{data}/.wet-ready.json"]
   },
   "start": {
-    "program": ["Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage", "Play WET.exe", "support/payload/linux/recomplauncher.sh"],
+    "program": ["Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage", "Play WET.exe", "support/payload/linux/recomplauncher.sh"],
     "args": ["launch"],
     "opens": "game"
   },

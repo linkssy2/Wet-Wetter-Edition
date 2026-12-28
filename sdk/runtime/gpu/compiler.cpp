@@ -25,6 +25,7 @@
 #include "app/app.h"
 #include "app/storage.h"
 #include "core/log.h"
+#include "gpu/cache_view.h"
 
 namespace gpu {
 
@@ -62,7 +63,8 @@ struct Shaders {
     };
     std::mutex lock;
     bool opened = false;
-    std::vector<uint8_t> data;  // the file's records, then those added this run
+    CacheView prefix;
+    std::vector<uint8_t> data;  // records added this run, also the prefix if mapping was unavailable
     std::unordered_map<uint64_t, Entry> index;
     HANDLE file = INVALID_HANDLE_VALUE;
     ShaderTarget target = ShaderTarget::Dxil;
@@ -197,10 +199,15 @@ uint64_t KeyOf(const std::string& hlsl, const wchar_t* profile) {
 
 uint64_t CheckOf(const std::string& hlsl) { return Hash64(hlsl.data(), hlsl.size(), kCheckSeed); }
 
-bool ReadAll(HANDLE h, std::vector<uint8_t>& out, uint64_t limit = kMaxShaderFile, size_t spare = 0) {
+bool ReadAll(HANDLE h, std::vector<uint8_t>& out, uint64_t limit = kMaxShaderFile, CacheView* view = nullptr) {
     LARGE_INTEGER size{};
-    if (!GetFileSizeEx(h, &size) || uint64_t(size.QuadPart) > limit) return false;
-    if (spare && size.QuadPart) out.reserve(size_t(size.QuadPart) + spare);
+    if (!GetFileSizeEx(h, &size)) return false;
+    // An oversized local cache starts over empty. Preloads and readback must fail.
+    if (uint64_t(size.QuadPart) > limit) return view != nullptr;
+    if (view && size.QuadPart) {
+        if (view->Map(h, size_t(size.QuadPart))) return true;
+        out.reserve(size_t(size.QuadPart) + 256 * 1024);
+    }
     out.resize(size_t(size.QuadPart));
     DWORD read = 0;
     return out.empty() || (ReadFile(h, out.data(), DWORD(out.size()), &read, nullptr) && read == out.size());
@@ -230,17 +237,19 @@ void Append(HANDLE h, const void* p, size_t n) {
     WriteFile(h, p, DWORD(n), &done, &at);
 }
 
-// the good records of s.data indexed; where they end, 0 without a valid header
+// the good records indexed; where they end, 0 without a valid header
 size_t Index(Shaders& s) {
+    auto bytes = s.prefix.Bytes();
+    if (bytes.empty()) bytes = s.data;
     FileHeader want{kShaderMagic[size_t(s.target)], uint32_t(kCacheVersion)};
-    if (s.data.size() < sizeof(want) || std::memcmp(s.data.data(), &want, sizeof(want)) != 0) return 0;
+    if (bytes.size() < sizeof(want) || std::memcmp(bytes.data(), &want, sizeof(want)) != 0) return 0;
     size_t good = sizeof(want);
-    while (s.data.size() - good >= sizeof(Record)) {
+    while (bytes.size() - good >= sizeof(Record)) {
         Record r;
-        std::memcpy(&r, s.data.data() + good, sizeof(r));
+        std::memcpy(&r, bytes.data() + good, sizeof(r));
         size_t at = good + sizeof(r);
-        if (r.size > s.data.size() - at) break;
-        const uint64_t hash = Hash64(s.data.data() + at, r.size);
+        if (r.size > bytes.size() - at) break;
+        const uint64_t hash = Hash64(bytes.data() + at, r.size);
         if (uint32_t(hash) != r.sum) break;
         s.index[r.key] = {r.check, at, r.size, hash};
         good = at + r.size;
@@ -258,14 +267,29 @@ void OpenLocal(Shaders& s) {
         LOGE("shader cache: %s cannot be opened (%lu)", path.string().c_str(), GetLastError());
         return;
     }
-    // Leave room for runtime shaders without copying the whole cache on the first miss.
-    size_t good = ReadAll(s.file, s.data, kMaxShaderFile, 256 * 1024) ? Index(s) : 0;
-    if (good < s.data.size() || !good) {
+    if (!ReadAll(s.file, s.data, kMaxShaderFile, &s.prefix)) {
+        // A read failure is not proof of corruption. Leave the file intact.
+        CloseHandle(s.file);
+        s.file = INVALID_HANDLE_VALUE;
+        std::vector<uint8_t>().swap(s.data);
+        return;
+    }
+    size_t good = Index(s);
+    if (good < s.prefix.Bytes().size() + s.data.size() || !good) {
+        // Keep the checked records usable even if repairing the file fails.
+        s.data.resize(good);
+        if (!s.prefix.Bytes().empty()) {
+            if (good) std::memcpy(s.data.data(), s.prefix.Bytes().data(), good);
+            s.prefix.Reset();
+        }
         LARGE_INTEGER end;
         end.QuadPart = LONGLONG(good);
-        SetFilePointerEx(s.file, end, nullptr, FILE_BEGIN);
-        SetEndOfFile(s.file);
-        s.data.resize(good);
+        if (!SetFilePointerEx(s.file, end, nullptr, FILE_BEGIN) || !SetEndOfFile(s.file)) {
+            // Another process may still have a view. Never append past a torn tail.
+            CloseHandle(s.file);
+            s.file = INVALID_HANDLE_VALUE;
+            return;
+        }
     }
     if (!good) {
         s.index.clear();
@@ -281,7 +305,7 @@ void AppendShader(Shaders& s, const Record& r, const uint8_t* dxil, uint64_t has
     s.data.resize(at + sizeof(r) + r.size);
     std::memcpy(&s.data[at], &r, sizeof(r));
     std::memcpy(s.data.data() + at + sizeof(r), dxil, r.size);
-    s.index[r.key] = {r.check, at + sizeof(r), r.size, hash};
+    s.index[r.key] = {r.check, s.prefix.Bytes().size() + at + sizeof(r), r.size, hash};
     if (s.file != INVALID_HANDLE_VALUE) Append(s.file, &s.data[at], sizeof(r) + r.size);
 }
 
@@ -408,7 +432,9 @@ bool FindDxil(const HlslKey& k, std::vector<uint8_t>* code, ShaderTarget target,
     auto it = s.index.find(k.key);
     if (it == s.index.end() || it->second.check != k.check || !it->second.size) return false;
     if (code) {
-        const uint8_t* p = s.data.data() + it->second.offset;
+        const auto prefix = s.prefix.Bytes();
+        const size_t at = it->second.offset;
+        const uint8_t* p = at < prefix.size() ? prefix.data() + at : s.data.data() + (at - prefix.size());
         code->assign(p, p + it->second.size);
     }
     if (code_hash) *code_hash = it->second.code_hash;

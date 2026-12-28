@@ -34,11 +34,40 @@ namespace Wet
         static readonly string DefaultData = Path.Combine(Root, Portable ? @"support\launcher" : @"out\launcher");
 #endif
         internal static readonly string Game = Path.Combine(Root, Portable ? "game" : @"out\build\release");
-        internal static readonly string Storage = StorageFolder();
-        internal static readonly bool Relocated = Storage != Game;
-        internal static readonly string Data = Relocated ? Path.Combine(Storage, "launcher") : DefaultData;
-        static readonly string Assets = Path.Combine(Relocated ? Storage : Root, "assets");
-        static readonly string Installed = Path.Combine(Assets, "installed");
+        static readonly string FolderFile = Path.Combine(DefaultData, "install-folder.txt");
+        static string storage;
+        internal static string Storage { get { return storage ?? (storage = StorageFolder()); } }
+        internal static void LoadStorage() { storage = StorageFolder(); }
+        internal static bool Relocated { get { return Storage != Game; } }
+        internal static string Data
+        {
+            get
+            {
+                if (!Relocated) return DefaultData;
+                if (!Directory.Exists(Storage))
+                    throw new DirectoryNotFoundException("Reconnect the drive or change your install folder in Game files.");
+                return Path.Combine(Storage, "launcher");
+            }
+        }
+        static string Assets { get { return Path.Combine(Relocated ? Storage : Root, "assets"); } }
+        static string Installed { get { return Path.Combine(Assets, "installed"); } }
+
+        internal static bool CanChooseFolder
+        {
+            get
+            {
+                return Portable && Environment.GetEnvironmentVariable("RECOMPLAUNCHER") != "1" &&
+                    String.IsNullOrEmpty(Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA")) &&
+                    String.IsNullOrEmpty(Environment.GetEnvironmentVariable("WET_DATA"));
+            }
+        }
+
+        static void CheckFolderFile()
+        {
+            CheckDataPath(Path.Combine(Root, "support"));
+            CheckDataPath(DefaultData);
+            CheckDataPath(FolderFile);
+        }
 
         internal static string StorageFolder()
         {
@@ -47,10 +76,20 @@ namespace Wet
 #endif
             string path = Environment.GetEnvironmentVariable("RECOMPLAUNCHER_DATA");
             if (String.IsNullOrEmpty(path)) path = Environment.GetEnvironmentVariable("WET_DATA");
-            if (String.IsNullOrEmpty(path)) return Game;
+            if (!String.IsNullOrEmpty(path)) return ValidateFolder(path, true);
+            if (!CanChooseFolder) return Game;
+            CheckFolderFile();
+            try { path = File.ReadAllText(FolderFile, new UTF8Encoding(false, true)); }
+            catch (FileNotFoundException) { return Game; }
+            catch (DirectoryNotFoundException) { return Game; }
+            return ValidateFolder(path, false);
+        }
+
+        static string ValidateFolder(string path, bool create)
+        {
             path = path.Replace('/', '\\').TrimEnd('\\');
             const StringComparison compare = StringComparison.OrdinalIgnoreCase;
-            if (!String.Equals(Path.GetFullPath(path), path, compare) ||
+            if (String.IsNullOrWhiteSpace(path) || !String.Equals(Path.GetFullPath(path), path, compare) ||
                 String.Equals(Path.GetPathRoot(path).TrimEnd('\\'), path, compare) ||
                 (Root + "\\").StartsWith(path + "\\", compare) ||
                 new[] { "game", "support", "assets" }.Any(name =>
@@ -58,11 +97,58 @@ namespace Wet
                 throw new InvalidDataException("Choose an absolute, separate WET data folder without redirects.");
 
             CheckDataPath(path);
-            foreach (string name in new[] { "assets", "launcher", "logs", "cache", "hdd", "settings.toml",
+            if (File.Exists(Path.Combine(path, "WET.exe")) || File.Exists(Path.Combine(path, @"game\WET.exe")))
+                throw new InvalidDataException("Select a data folder separate from the WET program files.");
+            foreach (string name in new[] { "assets", "launcher", "logs", "cache", "hdd", "settings.toml", "WET.dll",
+                                             ".wet-ready.json", ".wet-compiled.json", @"assets\installed", "compiler",
                                              @"launcher\preferences.ini", @"launcher\setup.log", @"launcher\updates.log" })
                 CheckDataPath(Path.Combine(path, name));
-            Directory.CreateDirectory(path);
+            if (create) Directory.CreateDirectory(path);
+            else if (!Directory.Exists(path))
+                throw new DirectoryNotFoundException("Reconnect the drive or open WET Launcher to change the install folder.\n" + path);
             return path;
+        }
+
+        internal static string Destination(string parent)
+        {
+            var dir = new DirectoryInfo(parent);
+            if (!dir.Exists) throw new DirectoryNotFoundException("Choose a folder on a connected drive.");
+            CheckDataPath(dir.FullName);
+            const string name = "Wet-Wetter-Edition";
+            if (dir.Parent != null && (String.Equals(dir.Name, name, StringComparison.OrdinalIgnoreCase) ||
+                File.Exists(Path.Combine(dir.FullName, ".wet-ready.json")) ||
+                File.Exists(Path.Combine(dir.FullName, @"assets\installed\disc\default.xex"))))
+                return dir.FullName;
+            return Path.Combine(dir.FullName, name);
+        }
+
+        // The pointer lives with this copy of the launcher, outside the updater's program inventory.
+        internal static void SetFolder(string path)
+        {
+            if (!CanChooseFolder) throw new InvalidOperationException("The install folder is managed externally.");
+            Exclusive(delegate {
+                CheckFolderFile();
+                if (path == null)
+                {
+                    File.Delete(FolderFile);
+                    storage = Game;
+                    return true;
+                }
+                string target = ValidateFolder(path, true);
+                using (new FileStream(Path.Combine(target, Guid.NewGuid().ToString("N") + ".tmp"),
+                    FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose)) { }
+                Directory.CreateDirectory(DefaultData);
+                string temp = FolderFile + "." + Guid.NewGuid().ToString("N");
+                try
+                {
+                    File.WriteAllText(temp, target);
+                    if (File.Exists(FolderFile)) File.Replace(temp, FolderFile, null);
+                    else File.Move(temp, FolderFile);
+                }
+                finally { File.Delete(temp); }
+                storage = target;
+                return true;
+            });
         }
 
         static void CheckDataPath(string path)
@@ -88,9 +174,9 @@ namespace Wet
                 return Path.Combine(Installed, "disc");
             }
         }
-        internal static readonly string Logs = Path.Combine(Storage, "logs");
-        internal static readonly string Saves = Path.Combine(Storage, @"hdd\hdd\Content");
-        internal static readonly string Preferences = Path.Combine(Data, "preferences.ini");
+        internal static string Logs { get { return Path.Combine(Storage, "logs"); } }
+        internal static string Saves { get { return Path.Combine(Storage, @"hdd\hdd\Content"); } }
+        internal static string Preferences { get { return Path.Combine(Data, "preferences.ini"); } }
         const string Exe = "WET.exe";
 #if !SHIPPING
         static readonly string[] Binaries = {
@@ -111,6 +197,12 @@ namespace Wet
             RunPython(Helper, args, cancel, output);
         }
 
+        static void ApplyStorage(ProcessStartInfo start)
+        {
+            // Do not let a saved choice become an explicit override after an updater restart.
+            if (CanChooseFolder && Relocated) start.EnvironmentVariables["WET_DATA"] = ValidateFolder(Storage, false);
+        }
+
         internal static string RunPython(string script, string args, string cancel, Action<string> output)
         {
             string python = Path.Combine(Payload, @"python\python.exe");
@@ -129,6 +221,7 @@ namespace Wet
                 RedirectStandardOutput = true, RedirectStandardError = true,
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };
+            if (script == Helper) ApplyStorage(start);
             if (script != Path.Combine(Payload, "check_updates.py") && script != Path.Combine(Payload, "install_update.py"))
                 start.EnvironmentVariables.Remove("WET_GITHUB_TOKEN");
             if (cancel == null) start.EnvironmentVariables.Remove("WET_CANCEL_FILE");
@@ -255,6 +348,7 @@ namespace Wet
             var start = new ProcessStartInfo(Path.Combine(Game, Exe)) {
                 WorkingDirectory = Game, UseShellExecute = false
             };
+            ApplyStorage(start);
             start.EnvironmentVariables.Remove("WET_GITHUB_TOKEN");
 #if !SHIPPING
             start.EnvironmentVariables.Remove("WET_TEST");

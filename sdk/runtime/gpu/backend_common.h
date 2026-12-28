@@ -294,8 +294,23 @@ Rect GuestScissor(const State& s, uint32_t w, uint32_t h);
 void FillDrawConstants(const State& s, uint32_t width, uint32_t height, float scale, DrawConstants& c);
 // the topology of a primitive type the host draws as the title gives it; false for the ones made lists
 bool DirectTopology(uint32_t prim, D3D_PRIMITIVE_TOPOLOGY& topo);
-// 16 bit indices widened, a strip cut as the host's 32 bit one; their range without cuts
-IndexRange CopyIndices16(const uint8_t* in, uint32_t count, bool swap, uint32_t* out);
+// Keep strip cuts at the output index width and exclude them from the vertex range.
+template <class Index>
+IndexRange CopyIndices16(const uint8_t* in, uint32_t count, bool swap, Index* out) {
+    uint16_t lo = 0xFFFF;
+    uint16_t hi = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        uint16_t v;
+        std::memcpy(&v, in + i * 2, 2);
+        v = swap ? __builtin_bswap16(v) : v;
+        bool cut = v == 0xFFFF;
+        lo = std::min(lo, v);
+        hi = std::max(hi, uint16_t(cut ? 0 : v));
+        out[i] = cut ? Index(-1) : v;
+    }
+    return {lo, hi};
+}
+
 IndexRange CopyIndices32(const uint8_t* in, uint32_t count, xenos::Endian e, uint32_t* out);
 // a host copy at scale into guest memory as the texture lays it out
 void WriteTexels(const uint8_t* p, uint32_t row_pitch, float scale, const xenos::TextureFetch& t);

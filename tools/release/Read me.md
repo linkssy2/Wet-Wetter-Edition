@@ -1,8 +1,8 @@
 # Wet: Wetter Edition for Windows
 
-Wet: Wetter Edition 0.1.2 runs on 64-bit Windows. It requires your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. Keep the original ISO and any existing saves backed up. No title update is required.
+Wet: Wetter Edition 0.1.3 runs on 64-bit Windows. It requires your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. Keep the original ISO and any existing saves backed up. No title update is required.
 
-**Upgrading from 0.1.1?** Choose **Prepare** or **Install** when prompted. Setup rebuilds the game code and the Extra Content menu from your verified disc files. Leave the old `WET.dll` and generated menus behind when moving saves to a new folder.
+**Upgrading from 0.1.1 or 0.1.2?** Choose **Prepare** or **Install** when prompted. Setup rebuilds the game code and the Extra Content menu from your verified disc files. Leave the old `WET.dll` and generated menus behind when moving saves to a new folder.
 
 ## RecompLauncher
 
@@ -16,12 +16,14 @@ After setup, close WET and the launcher. Copy the backed-up `hdd` folder and `se
 
 ## Standalone first run
 
-1. Extract `Wet-Wetter-Edition-0.1.2-windows.zip` to a new writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.2` together. To use a separate data folder, set `WET_DATA` to its absolute path before setup and every launch. It uses the same layout as `recompdata`. The steps below assume the default portable layout.
+1. Extract `Wet-Wetter-Edition-0.1.3-windows.zip` to a new writable folder. Keep the six entries in `Wet-Wetter-Edition-0.1.3` together. To install on another drive or SD card, open **WET Launcher.exe → Game files → Choose install folder**. Select the drive or a parent folder, then confirm the displayed destination.
 2. Open **WET Launcher.exe**. In **Game files**, choose your ISO or `default.xex` from a complete extracted disc folder. You can also put one matching ISO in `assets`. Choose **Install**.
 3. After the disc passes verification, confirm **Install**. Leave the launcher open while it extracts the files, compiles the game and prepares shaders for Direct3D 11, Direct3D 12 and Vulkan. This can take several minutes. The bundled tools run locally.
 4. Select **Play**. For later sessions, **Play WET.exe** opens the installed game directly.
 
-Setup stores the verified disc under `assets/installed/disc` and generated files under `assets/installed/pc`. Older installations keep using their original folders. If you stop during shader preparation, run Install again in the same folder. Setup checks the compiled game and reuses finished shaders. Keep `game/cache` on this computer.
+Both Windows shortcuts remember your choice. Selecting a drive creates a `Wet-Wetter-Edition` folder there for game files, saves, settings and caches. You can also select an existing WET data folder. **Use portable folders** switches back to the original layout. Switching folders leaves existing files in place. Back up `hdd` and `settings.toml` before transferring progress. For managed installs, choose your drive in RecompLauncher. An explicit `WET_DATA` overrides the standalone choice, and `RECOMPLAUNCHER_DATA` takes priority.
+
+Setup stores the verified disc under `assets/installed/disc` and generated files under `assets/installed/pc`. Older installations keep using their original folders. If you stop during shader preparation, run Install again in the same folder. Setup checks the compiled game and reuses finished shaders. Keep the shader cache on this computer.
 
 The launcher reads its title screen and menu artwork directly from your verified WET menu files. It uses the built-in poster until the artwork is available. After installation the launcher can show the same art with the ISO removed. **Settings → Reduce motion** keeps the title still.
 

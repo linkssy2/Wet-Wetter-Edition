@@ -1,4 +1,5 @@
 #include "gpu/backend.h"
+#include "gpu/cache_view.h"
 #include "gpu/ui_textures.h"
 #include "gpu/compiler.h"
 #include "gpu/ext.h"
@@ -1515,17 +1516,33 @@ void D3D12Backend::CreateFrames() {
 
 std::filesystem::path PipelineCachePath() { return app::StorageDir() / "cache" / "pipelines.bin"; }
 
-std::vector<uint8_t> ReadWhole(const std::filesystem::path& path) {
-    std::ifstream f(path, std::ios::binary | std::ios::ate);
-    if (!f) return {};
-    std::vector<uint8_t> bytes(size_t(f.tellg()));
-    f.seekg(0);
-    f.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size()));
-    return bytes;
+bool ReadPipelines(const std::filesystem::path& path, CacheView& view, std::vector<uint8_t>& bytes) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        DWORD error = GetLastError();
+        return error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND;
+    }
+    LARGE_INTEGER size{};
+    bool ok = GetFileSizeEx(file, &size);
+    if (ok && size.QuadPart && !view.Map(file, size_t(size.QuadPart))) {
+        bytes.resize(size_t(size.QuadPart));
+        for (size_t at = 0; at < bytes.size();) {
+            DWORD read = 0;
+            DWORD n = DWORD(std::min<size_t>(bytes.size() - at, 64 << 20));
+            if (!ReadFile(file, bytes.data() + at, n, &read, nullptr) || !read) {
+                ok = false;
+                break;
+            }
+            at += read;
+        }
+    }
+    CloseHandle(file);
+    return ok;
 }
 
 // the whole records; at is left past the last
-std::vector<CachedPipeline> ParsePipelines(const std::vector<uint8_t>& file, size_t& at, bool preload = false) {
+std::vector<CachedPipeline> ParsePipelines(std::span<const uint8_t> file, size_t& at, bool preload = false) {
     std::vector<CachedPipeline> cached;
     while (file.size() - at >= sizeof(PipelineRecord)) {
         PipelineRecord r;
@@ -1566,7 +1583,11 @@ bool D3D12Backend::LoadPipelineCache(std::span<const PipelineInput> inputs) {
     using Clock = std::chrono::steady_clock;
     const auto start = logx::ReportsEnabled() ? Clock::now() : Clock::time_point{};
     std::filesystem::path path = PipelineCachePath();
-    auto file = ReadWhole(path);
+    CacheView view;
+    std::vector<uint8_t> bytes;
+    const bool readable = ReadPipelines(path, view, bytes);
+    if (!readable) bytes.clear();  // still warm preloads, but leave an unreadable cache intact
+    const std::span<const uint8_t> file = view.Bytes().empty() ? std::span<const uint8_t>(bytes) : view.Bytes();
     const uint32_t header[2] = {kPipelineCacheMagic, sizeof(PipelineRecord)};
     size_t at = sizeof(header);
     bool known = file.size() >= at && std::memcmp(file.data(), header, at) == 0;
@@ -1628,9 +1649,24 @@ bool D3D12Backend::LoadPipelineCache(std::span<const PipelineInput> inputs) {
 
     // a cut off record or a stale blob: written again from what was made
     bool rewrite = !known || at != file.size() || stale;
+    // Windows cannot truncate a mapped file. Only a repair needs owned bytecode,
+    // including any new scene variants that borrowed their shaders from the file.
+    std::vector<std::vector<uint8_t>> repair;
+    if (rewrite && !view.Bytes().empty()) {
+        if (local) {
+            for (auto& c : cached) {
+                for (auto* shader : {&c.vs, &c.ps}) {
+                    if (!shader->BytecodeLength) continue;
+                    auto* p = static_cast<const uint8_t*>(shader->pShaderBytecode);
+                    shader->pShaderBytecode = repair.emplace_back(p, p + shader->BytecodeLength).data();
+                }
+            }
+        }
+        view.Reset();
+    }
     std::error_code ec;
     std::filesystem::create_directories(path.parent_path(), ec);
-    pipeline_cache_.open(path, std::ios::binary | (rewrite ? std::ios::trunc : std::ios::app));
+    if (readable) pipeline_cache_.open(path, std::ios::binary | (rewrite ? std::ios::trunc : std::ios::app));
     if (rewrite) pipeline_cache_.write(reinterpret_cast<const char*>(header), sizeof(header));
     size_t count = 0, added = 0;
     bool stored = true;

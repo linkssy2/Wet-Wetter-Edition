@@ -31,6 +31,7 @@ namespace Wet
                     Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
                     Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
                 }
+                Runtime.LoadStorage();
                 if (args.Length != 0)
                 {
                     if (args[0] == "prepare" && (args.Length == 1 ||

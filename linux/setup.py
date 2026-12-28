@@ -17,6 +17,14 @@ if HERE != ROOT / "support/payload/linux" or TOOLS.resolve() != TOOLS or not (TO
     sys.exit("Restore support/payload from the WET Linux archive.")
 sys.path[:0] = [str(HERE), str(TOOLS)]
 
+import install_folder
+try:
+    selected = install_folder.selected()
+    if selected is not None:
+        os.environ["WET_DATA"] = str(selected)
+except (OSError, ValueError) as error:
+    sys.exit(f"WET setup: {error}")
+
 import portable as installer
 from portable import BUNDLE, GAME, cancelled, check, digest, local, prepare, wet_shaders
 from build_guest import check_elf, compile_guest

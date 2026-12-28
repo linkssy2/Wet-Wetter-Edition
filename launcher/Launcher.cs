@@ -22,13 +22,13 @@ using System.Windows.Threading;
 
 namespace Wet
 {
-    sealed partial class Launcher
+    sealed partial class Launcher : System.Windows.Forms.IWin32Window
     {
         internal readonly Window Window;
+        IntPtr System.Windows.Forms.IWin32Window.Handle { get { return new System.Windows.Interop.WindowInteropHelper(Window).Handle; } }
         readonly DispatcherTimer poll = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
-        readonly string prefs = Runtime.Preferences;
-        readonly string setupLog = Path.Combine(Runtime.Data, "setup.log");
+        string setupLog { get { return Path.Combine(Runtime.Data, "setup.log"); } }
         string page = "Home", verified, marker, source, matched;
         Process game;
         bool running, restore, busy;
@@ -48,6 +48,20 @@ namespace Wet
                 try
                 {
                     var app = new Application();
+                    while (true)
+                    {
+                        try { Runtime.LoadStorage(); break; }
+                        catch (Exception error)
+                        {
+                            if (!Runtime.CanChooseFolder) throw;
+                            var choice = MessageBox.Show(error.GetBaseException().Message +
+                                "\n\nReconnect your drive and choose Yes to retry. Choose No to use the portable folders instead. No files will be moved.",
+                                "WET install folder unavailable", MessageBoxButton.YesNoCancel,
+                                MessageBoxImage.Warning, MessageBoxResult.Cancel);
+                            if (choice == MessageBoxResult.Cancel) return 1;
+                            if (choice == MessageBoxResult.No) { Runtime.SetFolder(null); break; }
+                        }
+                    }
                     var ui = new Launcher();
                     ui.watch.Tick += delegate {
                         if (!raise.WaitOne(0)) return;
@@ -132,10 +146,15 @@ namespace Wet
             {
                 ConfigureUpdates();
                 foreach (var button in Get<StackPanel>("GameFiles").Children.OfType<Button>())
-                    if (button != Button("Install")) button.Padding = new Thickness(13, 3, 13, 3);
+                    if (button != Button("Install")) button.Padding = new Thickness(13, 1, 13, 1);
+                Button("Install").Height = 46;
+                Button("Install").FontSize = 29;
                 Button("Build").Content = "Choose ISO or extracted game…";
                 Button("Scan").Content = "Check source";
                 Button("Refresh").Visibility = Visibility.Visible;
+                Click("ChooseFolder", ChooseFolder);
+                Click("DefaultFolder", () => ConfirmFolder(null));
+                FolderLabel();
                 Click("Build", ChooseSource);
                 Click("ResetSource", () => SelectSource(null));
                 Click("Refresh", () => Setup("ready"));
@@ -145,18 +164,13 @@ namespace Wet
 #endif
             Click("Cancel", Cancel);
             Click("SetupLog", () => View(setupLog));
-            Guard(() => {
-                var lines = File.Exists(prefs) ? File.ReadAllLines(prefs) : new string[0];
-                Option("Minimize").IsChecked = !lines.Contains("minimize=0");
-                Option("SkipIntro").IsChecked = lines.Contains("skip_intro=1");
-                Option("Reduce").IsChecked = lines.Contains("reduce=1");
-            });
+            Guard(LoadPreferences);
             foreach (string name in new[] { "Minimize", "SkipIntro", "Reduce" })
                 Option(name).Click += delegate {
                     Motion();
                     Guard(() => {
                         Directory.CreateDirectory(Runtime.Data);
-                        File.WriteAllLines(prefs, new[] { On("Minimize") ? "minimize=1" : "minimize=0",
+                        File.WriteAllLines(Runtime.Preferences, new[] { On("Minimize") ? "minimize=1" : "minimize=0",
                                                         On("SkipIntro") ? "skip_intro=1" : "skip_intro=0",
                                                         On("Reduce") ? "reduce=1" : "reduce=0" });
                     });
@@ -237,6 +251,62 @@ namespace Wet
             if (Window.IsMouseCaptureWithin) Mouse.Capture(null);
             PadCursor(true);
             Navigate(key);
+        }
+
+        void LoadPreferences()
+        {
+            string prefs = Runtime.Preferences;
+            var lines = File.Exists(prefs) ? File.ReadAllLines(prefs) : new string[0];
+            Option("Minimize").IsChecked = !lines.Contains("minimize=0");
+            Option("SkipIntro").IsChecked = lines.Contains("skip_intro=1");
+            Option("Reduce").IsChecked = lines.Contains("reduce=1");
+        }
+
+        void FolderLabel()
+        {
+            var label = Get<TextBlock>("Location");
+            label.Text = Runtime.Relocated ? Runtime.Storage : "Portable · " + Runtime.Root;
+            label.Visibility = Visibility.Visible;
+            Button("ChooseFolder").Visibility = Runtime.CanChooseFolder ? Visibility.Visible : Visibility.Collapsed;
+            Button("DefaultFolder").Visibility = Runtime.CanChooseFolder && Runtime.Relocated ?
+                Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void ChooseFolder()
+        {
+            using (var picker = new System.Windows.Forms.FolderBrowserDialog {
+                Description = "Choose a drive or folder for Wet-Wetter-Edition, or select an existing WET installation.",
+                SelectedPath = Runtime.Relocated ? Runtime.Storage : ""
+            })
+            {
+                if (picker.ShowDialog(this) == System.Windows.Forms.DialogResult.OK)
+                    ConfirmFolder(Runtime.Destination(picker.SelectedPath));
+            }
+        }
+
+        void ConfirmFolder(string path)
+        {
+            if (MessageBox.Show(Window, "Use this location for installed game files, saves and settings?\n\n" +
+                (path ?? Runtime.Root) + "\n\nExisting files stay where they are. You may need to install WET again.",
+                "WET install folder", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
+            ChangeFolder(path);
+        }
+
+        internal void ChangeFolder(string path)
+        {
+            if (busy || running) return;
+            Runtime.SetFolder(path);
+            ++revision;
+            FolderLabel();
+            // An automatically detected ISO in the old assets folder remains a valid source.
+            if (source == null && verified != null) source = matched;
+            verified = matched = null;
+            Button("Install").Visibility = Visibility.Collapsed;
+            Button("ChooseFolder").Focus();
+            LoadPreferences();
+            Motion();
+            Status("Install folder saved. No files moved. Check your source or go back to play.");
+            if (source != null) SelectSource(source);
         }
 
         void ChooseSource()
@@ -408,10 +478,18 @@ namespace Wet
                 if (revision != request || running || busy) return;
                 Button("Play").IsEnabled = true;
                 Button("Play").Content = issue == null ? "PLAY" : "INSTALL";
-                if (issue == "WET setup: WET game code is missing or stale. Run Install again." &&
-                    !File.Exists(Path.Combine(Runtime.Storage, "WET.dll")) &&
-                    !File.Exists(Path.Combine(Runtime.Storage, ".wet-ready.json")))
-                    issue = "Select Install to verify your WET disc.";
+                if (issue == "WET setup: WET game code is missing or stale. Run Install again.")
+                {
+                    // The standalone updater can only invalidate the bundled game's receipt.
+                    if (Runtime.Relocated && !managed && File.Exists(Path.Combine(Runtime.Disc, "default.xex")))
+                    {
+                        Button("Play").Content = "PREPARE";
+                        issue = "Select Prepare to update WET using your installed disc files.";
+                    }
+                    else if (!File.Exists(Path.Combine(Runtime.Storage, "WET.dll")) &&
+                             !File.Exists(Path.Combine(Runtime.Storage, ".wet-ready.json")))
+                        issue = "Select Install to verify your WET disc.";
+                }
                 HomeStatus(issue ?? "Ready to play");
                 if (Keyboard.FocusedElement == Button("Files")) Button("Play").Focus();
                 return;
@@ -494,7 +572,8 @@ namespace Wet
         void EnableSetup()
         {
             Button("Language").IsEnabled = !running && !busy;
-            foreach (string name in new[] { "Scan", "Verify", "Install", "Build", "ResetSource", "Refresh" })
+            foreach (string name in new[] { "Scan", "Verify", "Install", "Build", "ResetSource", "Refresh",
+                                            "ChooseFolder", "DefaultFolder" })
                 Button(name).IsEnabled = !running && !busy;
             Button("Back").IsEnabled = !busy;
         }

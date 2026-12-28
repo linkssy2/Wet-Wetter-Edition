@@ -247,8 +247,28 @@ bool VertexRange(const DrawArgs& a, int64_t& low, int64_t& high) {
     return min <= max;
 }
 
+// A few mesh copies per frame would eventually leave a large buffer on every
+// command. The recording side reuses completed copies by size instead.
+struct DrawBuffers {
+    std::vector<std::vector<uint8_t>> bins[sizeof(size_t) * 8 + 1];
+
+    void Recycle(Command& c) {
+        if (c.data.capacity()) bins[std::bit_width(c.data.capacity())].push_back(std::move(c.data));
+    }
+    void Take(Command& c, size_t bytes) {
+        auto& bin = bins[std::bit_width(bytes)];
+        if (!bin.empty()) {
+            c.data = std::move(bin.back());
+            bin.pop_back();
+        }
+        // Geometric vector growth could move a buffer into a larger, unused bin.
+        if (c.data.capacity() < bytes) c.data = std::vector<uint8_t>(bytes);
+        else c.data.resize(bytes);
+    }
+};
+
 // the bytes of each stream the draw reads, once per stream and stride
-void CopyDraw(const DrawArgs& a, size_t stream_count, bool whole, Command& c) {
+void CopyDraw(const DrawArgs& a, size_t stream_count, bool whole, Command& c, DrawBuffers& buffers) {
     c.draw = a;
     c.streams.assign(a.streams, a.streams + (a.streams ? stream_count : 0));
     c.draw.streams = c.streams.empty() ? nullptr : c.streams.data();
@@ -286,7 +306,7 @@ void CopyDraw(const DrawArgs& a, size_t stream_count, bool whole, Command& c) {
         total += end - first;
     }
 
-    c.data.resize(total);
+    buffers.Take(c, total);
     if (index_bytes) {
         std::memcpy(c.data.data(), a.indices, index_bytes);
         c.draw.indices = c.data.data();
@@ -315,13 +335,13 @@ void CopyBlocks(const uint8_t* from, uint8_t* to, const uint64_t (&mask)[4]) {
 }
 
 // a queued draw's buffers copied into it, as for a draw whose buffers the title may rewrite at once
-void Detach(Command& c, bool whole) {
+void Detach(Command& c, bool whole, DrawBuffers& buffers) {
     static thread_local std::vector<StreamFetch> streams;
     streams = c.streams;
     DrawArgs a = c.draw;
     a.streams = streams.empty() ? nullptr : streams.data();
     a.fenced = false;
-    CopyDraw(a, streams.size(), whole, c);
+    CopyDraw(a, streams.size(), whole, c, buffers);
 }
 
 // a big endian fence stored at where, unless a later one is there already
@@ -368,10 +388,10 @@ public:
             // A skipped mesh may have been the only draw to flag a register change.
             recorded_banks_.InvalidateRegs();
             for (const auto& part : parts) {
-                auto edited = s;
+                auto edited = part.state ? *part.state : s;
                 edited.fetch = part.fetch;
-                edited.changed_regs[0] = s.kept_regs[0];
-                edited.changed_regs[1] = s.kept_regs[1];
+                edited.changed_regs[0] = edited.kept_regs[0];
+                edited.changed_regs[1] = edited.kept_regs[1];
                 auto args = part.args;
                 args.fenced = false;
                 RecordDraw(edited, args);
@@ -395,7 +415,7 @@ public:
         recorded_banks_.Record(s, *c, consts, fetches);
         if (app::kGame.present_aspect && !queued_aspect_) queued_aspect_ = app::kGame.present_aspect();
         if (g_draw_canvas) c->state.canvas = g_draw_canvas(s, queued_aspect_);
-        CopyDraw(a, vs.fetches.size(), vs.fetch_anywhere, *c);
+        CopyDraw(a, vs.fetches.size(), vs.fetch_anywhere, *c, buffers_);
         Push(std::move(c));
     }
     void Clear(const State& s, uint32_t flags, const float color[4], float z, uint32_t stencil,
@@ -507,7 +527,7 @@ public:
             if (!signal_where_) return;
             uint64_t job = 0;
             for (std::unique_ptr<Command>& c : queue_) {
-                if (c->op == Op::Draw && c->draw.fenced) Detach(*c, c->state.vs->info.fetch_anywhere);
+                if (c->op == Op::Draw && c->draw.fenced) Detach(*c, c->state.vs->info.fetch_anywhere, buffers_);
                 if (c->op == Op::Job) job = c->seq;
             }
             where = signal_where_;
@@ -625,6 +645,7 @@ private:
         if (!spare_.empty()) {
             c = std::move(spare_.back());
             spare_.pop_back();
+            buffers_.Recycle(*c);
         }
         if (!c) c = std::make_unique<Command>();
         c->op = op;
@@ -824,6 +845,7 @@ private:
     std::vector<std::unique_ptr<Command>> free_;
     // recording's own, outside the lock: the caller records from one thread at a time
     std::vector<std::unique_ptr<Command>> spare_;
+    DrawBuffers buffers_;
     std::vector<std::unique_ptr<Command>> pending_;  // recorded, not queued yet
     uint64_t recorded_ = 0;
     uint64_t ended_[kQuerySlots] = {};  // the command that ends each query

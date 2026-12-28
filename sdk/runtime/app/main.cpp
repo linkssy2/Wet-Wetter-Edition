@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <clocale>
 #include <csignal>
 #include <cwchar>
 #include <thread>
@@ -283,6 +284,8 @@ void Pace() {
 }  // namespace app
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR command, int) {
+    // Keep filesystem::path and narrow CRT file access consistent for non-ANSI install folders.
+    std::setlocale(LC_CTYPE, ".UTF-8");
     if (!app::StorageValid()) return 2;
     if (command && std::wcscmp(command, L"--prepare-shaders") == 0) {
         logx::Init((app::StorageDir() / "logs").string(), "shader-preparation", false);
@@ -354,6 +357,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR command, int) {
                     MB_ICONERROR);
         return 1;
     }
+    game = {};  // Boot has loaded the image and applied the update.
 
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) {

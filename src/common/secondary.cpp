@@ -168,16 +168,20 @@ Region<false> chest;
 Region<true> hip;
 
 const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64_t frame,
-                             unsigned outfit, Section& section) {
+                             unsigned outfit, outfits::Skin& skin) {
     const auto count = s.vs->info.fetches.size();
     if (count < 6 || count > 32 || !s.consts) return nullptr;
     const auto& v = a.streams[0];
     if (!v.data || v.first || v.endian != 2) return nullptr;
     const Mesh* mesh = nullptr;
     uint64_t hash = 0;
+    // Rage draws the same skinned vertices through a textureless silhouette shader.
+    const bool rage = outfit && count == 7 && s.vs->hash == 0xb4bbb58f342ef18bull &&
+                      s.ps && s.ps->hash == 0x04b223441fb49d29ull;
     for (auto& m : meshes) {
         if (m.size != v.size || m.indices != a.count || m.stride != v.fetch.stride ||
-            m.shader != s.vs->hash || count <= m.paletteSlot || (m.section == Section::Face && !outfit)) continue;
+            (!rage && (m.shader != s.vs->hash || count <= m.paletteSlot)) ||
+            (m.section == Section::Face && (!outfit || rage)) || (rage && m.section == Section::Shadow)) continue;
         if (!hash) hash = gpu::Hash64(v.data, v.size);
         if (hash == m.hash) {
             mesh = &m;
@@ -185,7 +189,8 @@ const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64
         }
     }
     if (!mesh) return nullptr;
-    section = mesh->section;
+    const auto section = mesh->section;
+    skin = {section, rage ? outfits::kRagePalette : mesh->paletteSlot};
     if (section == Section::Face) return nullptr;
     const bool shadow = section == Section::Shadow, legs = section == Section::Trousers;
     // Keep every pass of one pose at the same strength, including its shadow.
@@ -197,7 +202,7 @@ const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64
         sampleFrame = frame;
     }
     if (shadow ? !chestPercent && !buttPercent : !(legs ? buttPercent : chestPercent)) return nullptr;
-    const auto& bank = a.streams[mesh->paletteSlot];
+    const auto& bank = a.streams[skin.slot];
     if (!bank.data || bank.first || bank.endian != 2 || bank.fetch.stride != 16 ||
         bank.fetch.address || bank.fetch.format != 0xE6 || bank.size != mesh->bones * 48 * 3) return nullptr;
     // The skin shader selects one of three matrix banks via c9.x, in rows.
@@ -303,11 +308,14 @@ void InstallVertexEdits() {
     gpu::g_edit_draw = [](const gpu::State& s, const gpu::DrawArgs& a, uint64_t frame,
                           std::span<const gpu::DrawPart>& parts) {
         // Sample the original animation even when an outfit replaces its draws.
-        auto section = outfits::Section::Other;
+        outfits::Skin skin;
         const auto outfit = pc::Outfit();
-        auto* streams = a.count == 4 ? secondary::Reticle(s, a) : secondary::Body(s, a, frame, outfit, section);
-        if (outfit && section != outfits::Section::Other &&
-            outfits::Replace(section, outfit, s, a, frame, parts)) return true;
+        auto* streams = a.count == 4 ? secondary::Reticle(s, a) : secondary::Body(s, a, frame, outfit, skin);
+        if (outfit && skin.section != outfits::Section::Other) {
+            auto args = a;
+            if (streams) args.streams = streams;
+            if (outfits::Replace(skin, outfit, s, args, frame, parts)) return true;
+        }
         if (!streams) return false;
         static thread_local gpu::DrawPart part;
         part = {a, s.fetch};

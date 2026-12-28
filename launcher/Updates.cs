@@ -13,7 +13,7 @@ namespace Wet
     {
         const string StableVersion = @"v?(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){1,2}";
         readonly bool managed = Environment.GetEnvironmentVariable("RECOMPLAUNCHER") == "1";
-        readonly string updateLog = Path.Combine(Runtime.Data, "updates.log");
+        string updateLog { get { return Path.Combine(Runtime.Data, "updates.log"); } }
         string updateTag;
 
         void ConfigureUpdates()

@@ -11,7 +11,7 @@ REQUIRED = EXECUTABLES | {"recomplauncher.json", "assets/SETUP.txt", "game/linux
                           "game/compiler/config/game.overrides", "game/compiler/xdk/7978/layout.toml",
                           *(PAYLOAD + name for name in ("release.json", "check_updates.py", "install_update.py",
                             "linux/update_layout.py", "linux/frontend.py", "linux/setup.py", "linux/language.py",
-                            "linux/build_guest.py", "tools/portable.py", "tools/portable_compile.py",
+                            "linux/install_folder.py", "linux/build_guest.py", "tools/portable.py", "tools/portable_compile.py",
                             "tools/wet_shaders.py", "config/disc.sha256"))}
 
 

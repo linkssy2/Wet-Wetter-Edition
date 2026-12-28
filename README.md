@@ -17,18 +17,18 @@ Play **WET** natively on Windows or Linux with mouse aiming, controller support 
 
 **Using RecompLauncher?** Open [Wet: Wetter Edition](https://recomplauncher.com/game/wet-wetter-edition), choose **Easy Setup** and select your ISO or the folder containing `default.xex`. When setup finishes, **Play** starts WET directly. [Launcher settings and save backups](docs/INSTALL.md#recomplauncher)
 
-**[New in 0.1.2](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.2)** · Choose **Extra Content → Outfits** to change Rubi’s outfit. This update also reduces repeated work during scene loading and checkpoint restarts. Some transitions can still pause briefly.
+**[New in 0.1.3](https://github.com/linkssy2/Wet-Wetter-Edition/releases/tag/v0.1.3)** · Fixes brief flashes of missing or default clothing during combat and camera cuts. The renderer reuses mesh buffers, and Vulkan uploads less data per frame.
 
-**Upgrading from 0.1.1?** [Back up your saves and settings](docs/INSTALL.md#updates) first. Run **Prepare** or **Install** when prompted to rebuild the game code and menus from your disc.
+**Upgrading from 0.1.1 or 0.1.2?** [Back up your saves and settings](docs/INSTALL.md#updates) first. Run **Prepare** or **Install** when prompted to rebuild the game code and menus from your disc.
 
 On Windows, extract the entire ZIP into a writable folder. On Linux, [make the AppImage executable](docs/INSTALL.md#linux).
 
 | Platform | Download | First run | Direct play |
 | --- | --- | --- | --- |
-| Windows x64 | [Wet-Wetter-Edition-0.1.2-windows.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.2/Wet-Wetter-Edition-0.1.2-windows.zip) | `WET Launcher.exe` | `Play WET.exe` |
-| Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.2/Wet-Wetter-Edition-0.1.2-Linux-x86_64.AppImage) | Open the AppImage | Add `--play` |
+| Windows x64 | [Wet-Wetter-Edition-0.1.3-windows.zip](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.3/Wet-Wetter-Edition-0.1.3-windows.zip) | `WET Launcher.exe` | `Play WET.exe` |
+| Linux x86-64-v2 · experimental | [Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage](https://github.com/linkssy2/Wet-Wetter-Edition/releases/download/v0.1.3/Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage) | Open the AppImage | Add `--play` |
 
-1. Open the launcher. In **Game files**, select your ISO or `default.xex` from a complete, unmodified extracted disc. On Windows you can also put the ISO in `assets`.
+1. Open the launcher. To install on a [microSD card or another drive](docs/INSTALL.md#standalone-data), choose **Install folder** on Linux or **Game files → Choose install folder** on Windows. In **Game files**, select your ISO or `default.xex` from a complete, unmodified extracted disc.
 2. Choose **Install**. Follow the prompts to verify the disc and start installation. Setup compiles the game and prepares shaders. Leave the launcher open until **Play** appears.
 3. Pick **Settings → Game language** before starting. Choose Auto, English, Français, Deutsch, Español or Italiano.
 4. Select **Play**. On a fresh profile choose **Create New Game** at the save prompt. Continue through **Story Mode**, or use **Challenge Mode → Points Count** to try any of the 12 chapters separately.

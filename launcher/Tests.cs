@@ -66,6 +66,7 @@ namespace Wet
             }
             if (args.Length < 5 || args[1] != "-B" || args[2] != "-u" ||
                 args[3] != Path.Combine(root, @"support\payload\tools\portable.py")) return 3;
+            File.WriteAllText("helper-folder.test", Environment.GetEnvironmentVariable("WET_DATA") ?? "");
             string iso = Path.Combine(root, @"assets\WET (disc) & test.iso");
             Console.WriteLine("Checking WET 50%");
             switch (args[4])
@@ -87,6 +88,11 @@ namespace Wet
                     if (File.Exists(Environment.GetEnvironmentVariable("WET_CANCEL_FILE"))) return 1;
                     return 0;
                 case "ready":
+                    if (File.Exists("stale.test"))
+                    {
+                        Console.Error.WriteLine("WET setup: WET game code is missing or stale. Run Install again.");
+                        return 1;
+                    }
                     if (File.Exists("ready.test")) return 0;
                     Console.Error.WriteLine("Missing installation");
                     return 1;
@@ -240,6 +246,7 @@ namespace Wet
                 new Launcher().Get<CheckBox>("SkipIntro").IsChecked == true, "skip intro saved for both launch paths");
             Capture(ui, "Settings", "portable-settings");
             TestLanguage(ui);
+            TestFolders(ui, root, custom, managed, iso);
             skip.IsChecked = false;
             skip.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
             Assert(!Runtime.StartInfo(false).EnvironmentVariables.ContainsKey("WET_SKIP_INTRO"), "skip intro disabled");
@@ -280,6 +287,74 @@ namespace Wet
             TestUpdates(ui);
             app.Shutdown();
             return 0;
+        }
+
+        static void TestFolders(Launcher ui, string root, string parent, string managed, string iso)
+        {
+            var original = Path.Combine(Runtime.Storage, "settings.toml");
+            string settings = File.ReadAllText(original);
+            string drive = Path.GetPathRoot(parent);
+            Assert(Runtime.Destination(drive) == Path.Combine(drive, "Wet-Wetter-Edition"), "drive root selection");
+            string folder = Runtime.Destination(Directory.CreateDirectory(Path.Combine(parent, "SD & 保存")).FullName);
+            ui.Show("GameFiles");
+            ui.ChangeFolder(folder);
+            Assert(Runtime.Storage == folder && Runtime.StorageFolder() == folder && Runtime.Destination(folder) == folder,
+                "persistent install directory");
+            Assert(Runtime.Disc == Path.Combine(folder, @"assets\installed\disc") &&
+                Runtime.Logs == Path.Combine(folder, "logs") && Runtime.Saves == Path.Combine(folder, @"hdd\hdd\Content") &&
+                Runtime.Preferences == Path.Combine(folder, @"launcher\preferences.ini"), "new storage layout");
+            Assert(!ui.Get<CheckBox>("SkipIntro").IsChecked.Value && !File.Exists(Path.Combine(folder, "settings.toml")),
+                "no automatic preference or settings migration");
+            Assert(Runtime.StartInfo(false).EnvironmentVariables["WET_DATA"] == folder &&
+                Environment.GetEnvironmentVariable("WET_DATA") == null, "game override stays local to child process");
+            Assert(PlayShortcut.Main(new[] { "prepare", "--game=" + iso }) == 0 &&
+                File.ReadAllText(Path.Combine(root, "helper-folder.test")) == folder, "direct shortcut setup folder");
+            File.Delete(Path.Combine(root, "ready.test"));
+            Directory.CreateDirectory(Runtime.Disc);
+            File.WriteAllText(Path.Combine(Runtime.Disc, "default.xex"), "fixture");
+            File.WriteAllText(Path.Combine(root, "stale.test"), "");
+            ui.Show("Home");
+            var play = ui.Get<Button>("Play");
+            for (int i = 0; i < 100 && (string)play.Content == "CHECKING"; ++i) Wait(Task.Delay(40));
+            Assert((string)play.Content == "PREPARE", "rebuild an external install after an update");
+            File.Delete(Path.Combine(root, "stale.test"));
+            ui.Show("Settings");
+            ui.Get<Button>("Language").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert(File.ReadAllText(Path.Combine(folder, "settings.toml")).Contains("language = 1") &&
+                File.ReadAllText(original) == settings, "independent game settings");
+            Directory.CreateDirectory(Runtime.Data);
+            ui.Show("GameFiles");
+            ui.Get<Button>("ResetSource").Visibility = ui.Get<Button>("Install").Visibility = Visibility.Visible;
+            Capture(ui, "GameFiles", "custom-folder");
+            ui.Get<Button>("ResetSource").Visibility = Visibility.Collapsed;
+            foreach (string invalid in new[] { root, Runtime.Game, Runtime.Payload, Path.Combine(root, "assets"), "relative" })
+            {
+                try { ui.ChangeFolder(invalid); throw new Exception("Accepted invalid install location"); }
+                catch (InvalidDataException) { }
+                Assert(Runtime.StorageFolder() == folder, "bad path kept previous selection");
+            }
+            Environment.SetEnvironmentVariable("WET_DATA", parent);
+            Assert(Runtime.StorageFolder() == parent && !Runtime.CanChooseFolder, "explicit override");
+            Environment.SetEnvironmentVariable("RECOMPLAUNCHER_DATA", managed);
+            Assert(Runtime.StorageFolder() == managed, "manager override");
+            Environment.SetEnvironmentVariable("RECOMPLAUNCHER_DATA", null);
+            Environment.SetEnvironmentVariable("WET_DATA", null);
+            Environment.SetEnvironmentVariable("RECOMPLAUNCHER", "1");
+            Assert(Runtime.StorageFolder() == Runtime.Game && !Runtime.CanChooseFolder &&
+                new Launcher().Get<Button>("ChooseFolder").Visibility == Visibility.Collapsed,
+                "ignore standalone setting in managed mode");
+            Environment.SetEnvironmentVariable("RECOMPLAUNCHER", null);
+            string offline = folder + "-offline";
+            File.WriteAllText(Path.Combine(root, @"support\launcher\install-folder.txt"), offline);
+            try { Runtime.StorageFolder(); throw new Exception("Created a replacement storage location"); }
+            catch (DirectoryNotFoundException) { }
+            Assert(!Directory.Exists(offline) && PlayShortcut.Main(new[] { "prepare", "--game=" + iso }) != 0,
+                "missing drive blocks setup");
+            ui.ChangeFolder(null);
+            Assert(Runtime.StorageFolder() == Runtime.Game && ui.Get<CheckBox>("SkipIntro").IsChecked.Value &&
+                !Runtime.StartInfo(false).EnvironmentVariables.ContainsKey("WET_DATA") &&
+                File.Exists(Path.Combine(folder, "settings.toml")), "portable reset leaves data in place");
+            Console.WriteLine("PASS · drive root, custom install, direct setup, settings, overrides, missing drive and portable reset");
         }
 
         static void TestInstalledDisc(string root, string iso)

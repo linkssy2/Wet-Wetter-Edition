@@ -88,6 +88,9 @@ void Register(const ThreadRef& t) {
 
 void Unregister(Thread* t) {
     std::lock_guard<std::mutex> lock(g_threads_lock);
+#ifdef _WIN32
+    if (HANDLE host = t->host.exchange(nullptr)) ::CloseHandle(host);
+#endif
     std::erase_if(g_threads, [t](const ThreadRef& r) { return r.get() == t; });
 }
 
@@ -166,6 +169,7 @@ const std::vector<KAFFINITY>& HostCores() {
 }
 
 void PlaceOnCore(const Thread& t) {
+    std::lock_guard<std::mutex> lock(g_threads_lock);  // keep the handle live until placement completes
     HANDLE host = t.host.load();
     if (!host) return;
     const std::vector<KAFFINITY>& cores = HostCores();
