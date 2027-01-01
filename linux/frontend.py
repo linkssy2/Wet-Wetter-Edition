@@ -167,7 +167,7 @@ CSS = b"""
 
 def gui(folder_error=None):
     recomp = os.environ.get("RECOMPLAUNCHER") == "1"
-    managed = recomp or os.environ.get("WET_APPIMAGE") == "1"
+    managed = recomp
     try:
         import gi
         gi.require_version("Gtk", "3.0")
@@ -249,13 +249,26 @@ def gui(folder_error=None):
         if paths:
             threading.Thread(target=load, daemon=True).start()
 
+    def show_download(result):
+        text, _, page = result.rpartition(" manually from ")
+        dialog = Gtk.MessageDialog(transient_for=window, modal=True, message_type=Gtk.MessageType.INFO,
+                                   buttons=Gtk.ButtonsType.CLOSE, text="Manual update")
+        dialog.format_secondary_text(text + ". Back up saves and settings before replacing the package.")
+        dialog.get_content_area().add(Gtk.LinkButton.new_with_label(page, "Open release page"))
+        dialog.show_all()
+        dialog.run()
+        dialog.destroy()
+
     def finished(ok, message, installed):
         nonlocal offer
-        offer = message.removeprefix("update|") if ok and message.startswith("update|") else None
+        fields = message.split("|", 2)
+        offer = fields[1] if ok and message.startswith("update|") else None
         if not managed:
             updates.set_label(f"Install {offer} and restart" if offer else "Check for updates")
         if offer:
-            message = f"WET {offer} is available. Choose Install to update and restart."
+            message = (fields[2] + " " if len(fields) == 3 else "") + f"WET {offer} is available. Choose Install to restart."
+        elif ok and " manually from https://" in message:
+            show_download(message)
         window.show()
         buttons.set_sensitive(True)
         pending = not managed and (ROOT / "support/.prepare-required").exists() and not installed
@@ -290,7 +303,7 @@ def gui(folder_error=None):
                 return
         buttons.set_sensitive(False)
         updating = action in ("check", "update")
-        say("Checking GitHub releases…" if updating else "Starting WET…" if action == "play" else "Checking game files…")
+        say("Checking GitHub and GitLab…" if updating else "Starting WET…" if action == "play" else "Checking game files…")
 
         def worker():
             try:
@@ -501,7 +514,7 @@ def gui(folder_error=None):
     button("›", lambda: change_language(1)).get_accessible().set_name("Next game language")
     updates = button("Check for updates", check_updates)
     if managed:
-        updates.set_label("Updates via RecompLauncher" if recomp else "Replace AppImage to update")
+        updates.set_label("Updates via RecompLauncher")
         updates.set_sensitive(False)
     button("Back", lambda: show_settings(False))
     window.connect("delete-event", lambda *_: not buttons.is_sensitive())

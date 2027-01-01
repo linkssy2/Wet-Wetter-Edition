@@ -28,6 +28,6 @@ The manifest calls `Play WET.exe prepare --game=<path>` for an ISO or extracted 
 
 ## Portable updates
 
-Use **Settings → Check for updates**. The standalone launcher checks the public release feed without a GitHub account. Drafts and prereleases are skipped. When the launcher finds a new stable version, select **Install … and restart** to confirm. RecompLauncher handles updates for installations it manages.
+Use **Settings → Check for updates**. The standalone launcher checks GitHub and GitLab anonymously and offers the newest compatible stable version. If a download stops, the launcher can retry an identical verified package from the other host. Drafts and prereleases are skipped. When the launcher finds a new stable version, select **Install … and restart** to confirm. RecompLauncher handles updates for installations it manages.
 
 After restart, select **Prepare** if prompted. WET verifies and reuses the installed disc files. If a download fails, check for updates again to retry. For details, see `support/launcher/updates.log` and the [Windows guide](../tools/release/Read%20me.md).

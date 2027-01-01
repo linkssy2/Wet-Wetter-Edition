@@ -51,10 +51,8 @@ def release_metadata(manager, standalone):
     except ValueError as exc:
         raise ValueError("Invalid release.json repo or version") from exc
     require(info, "Invalid updater release metadata")
-    if info[0] is None:
-        require("repo" not in manifest, "Private RecompLauncher manifest must omit repo")
-    else:
-        require(manifest.get("repo") == info[0], "RecompLauncher repo must match release.json")
+    # The same player package serves GitHub and GitLab. Only the updater pins a repository.
+    require("repo" not in manifest, "Mirrored RecompLauncher manifest must omit repo")
     return manifest, info
 
 

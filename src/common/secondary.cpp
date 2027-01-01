@@ -16,6 +16,7 @@
 namespace wet::secondary {
 namespace {
 using Pair = std::array<Vec3, 2>;
+using outfits::Section;
 
 float Read(const uint8_t* p) {
     uint32_t word;
@@ -49,8 +50,8 @@ struct Region {
     double clock = 0;
 
     // The first matching pass samples the animated pose. Reuse that result
-    // across the jacket, undershirt and shadow, whichever is drawn first.
-    void Update(uint64_t frame, double now, const uint8_t* palette, bool shadow, uint32_t percent = 100) {
+    // across the jacket, undershirt, collar and shadow, in any draw order.
+    void Update(uint64_t frame, double now, const uint8_t* palette, Section section, uint32_t percent) {
         if (frame == last) return;
         if (!percent) {
             motion.Reset();
@@ -60,7 +61,10 @@ struct Region {
             return;
         }
         if (frame != last + 1) motion.Reset();
-        const Bone parent(palette + (Hip && shadow ? 22 : 2) * 48);
+        const bool shadow = section == Section::Shadow;
+        // The chest joint is first in the face palette.
+        const unsigned parentSlot = section == Section::Face ? 0 : Hip && shadow ? 22 : 2;
+        const Bone parent(palette + parentSlot * 48);
         Pair anchors, rests;
         for (int i = 0; i < 2; ++i) {
             const float side = i ? -1.f : 1.f;
@@ -144,7 +148,6 @@ void Deform(uint8_t* vertex, bool shadow, bool hip, const Pair& offsets) {
 }
 
 // Renderer
-using outfits::Section;
 struct Mesh {
     Section section;
     uint32_t size, stride, indices, bones, paletteSlot;
@@ -181,7 +184,7 @@ const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64
     for (auto& m : meshes) {
         if (m.size != v.size || m.indices != a.count || m.stride != v.fetch.stride ||
             (!rage && (m.shader != s.vs->hash || count <= m.paletteSlot)) ||
-            (m.section == Section::Face && (!outfit || rage)) || (rage && m.section == Section::Shadow)) continue;
+            (m.section == Section::Face && !outfit) || (rage && m.section == Section::Shadow)) continue;
         if (!hash) hash = gpu::Hash64(v.data, v.size);
         if (hash == m.hash) {
             mesh = &m;
@@ -191,7 +194,6 @@ const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64
     if (!mesh) return nullptr;
     const auto section = mesh->section;
     skin = {section, rage ? outfits::kRagePalette : mesh->paletteSlot};
-    if (section == Section::Face) return nullptr;
     const bool shadow = section == Section::Shadow, legs = section == Section::Trousers;
     // Keep every pass of one pose at the same strength, including its shadow.
     static uint64_t sampleFrame = UINT64_MAX;
@@ -211,8 +213,9 @@ const gpu::StreamFetch* Body(const gpu::State& s, const gpu::DrawArgs& a, uint64
     const auto* palette = bank.data + uint32_t(row) * 16;
     using Clock = std::chrono::steady_clock;
     const double now = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
-    if (!legs) chest.Update(frame, now, palette, shadow, chestPercent);
-    if (legs || shadow) hip.Update(frame, now, palette, shadow, buttPercent);
+    if (!legs) chest.Update(frame, now, palette, section, chestPercent);
+    if (section == Section::Face) return nullptr;
+    if (legs || shadow) hip.Update(frame, now, palette, section, buttPercent);
 
     // The title submits under its draw lock. CopyDraw snapshots these bytes
     // before the next draw. Leave the original streams and skeleton untouched.
@@ -291,7 +294,7 @@ const gpu::StreamFetch* Reticle(const gpu::State& s, const gpu::DrawArgs& a) {
 } // namespace
 
 void ApplyMotion(std::span<uint8_t> vertices, uint64_t frame) {
-    // All three materials share the same bind-space field, including seams.
+    // All materials share the same bind-space field, including seams.
     const bool upper = chest.last == frame && pc::ChestMotion();
     const bool lower = hip.last == frame && pc::ButtMotion();
     if (!upper && !lower) return;

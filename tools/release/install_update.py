@@ -4,6 +4,8 @@ from contextlib import contextmanager
 import ctypes
 import hashlib
 from hashlib import sha256
+from ssl import SSLCertVerificationError
+from urllib.parse import urlsplit
 from http.client import HTTPSConnection, HTTPException
 import json
 import os
@@ -14,14 +16,13 @@ import stat
 import subprocess
 import sys
 import tempfile
-from urllib.parse import urlsplit
 import zipfile
 import zlib
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from check_updates import (LIMIT, PLATFORM, api_headers, install_asset, latest_release,
-                           package_name, package_names, package_root, release_info, version)
+from check_updates import (AGENT, GITHUB, IDENTITY_REPO, LIMIT, check_limit, latest_release,
+                           package_names, release_info, version, PLATFORM, asset_path, package_name, package_root)
 
 PAYLOAD = "support/payload/"
 IDENTITY = PAYLOAD + "release.json"
@@ -106,47 +107,84 @@ def inventory(root):
     return files, sha256(data).hexdigest()
 
 
-def download(repo, tag, item, target):
-    require(repo, "No release feed configured.")
-    require(item.get("name") in package_names(tag))
-    host, path = "github.com", f"/{repo}/releases/download/{tag}/{item['name']}"
-    headers = {"User-Agent": f"WET-{PLATFORM}", "Accept-Encoding": "identity"}
-    api = api_headers(repo)
-    if "Authorization" in api:
-        require(type(item.get("id")) is int and item["id"] > 0, "Missing GitHub release asset ID.")
-        host, path = "api.github.com", f"/repos/{repo}/releases/assets/{item['id']}"
-        headers.update(api)
-        headers["Accept"] = "application/octet-stream"
-    size = item["size"]
+@contextmanager
+def open_download(url, tag, name):
+    github = url == f"https://github.com/{GITHUB}/releases/download/{tag}/{name}"
+    if not github:
+        asset_path(url, tag, name)
+    service = "api.github.com" if github else "gitlab.com"
+    check_limit(service)
     for attempt in range(2):
-        client = HTTPSConnection(host, timeout=25)
+        parts = urlsplit(url)
+        client = HTTPSConnection(parts.netloc, timeout=25)
         try:
-            client.request("GET", path, headers=headers)
+            path = parts.path + ("?" + parts.query if parts.query else "")
+            client.request("GET", path, headers={"User-Agent": AGENT, "Accept-Encoding": "identity"})
             response = client.getresponse()
-            if not attempt and response.status in (301, 302, 303, 307, 308):
-                location = urlsplit(response.getheader("Location", ""))
-                require(location.scheme == "https" and location.netloc in (
-                    "release-assets.githubusercontent.com", "objects.githubusercontent.com"),
-                    "Unexpected update download location.")
-                headers = {"User-Agent": f"WET-{PLATFORM}", "Accept-Encoding": "identity"}
-                host = location.netloc
-                path = location.path + ("?" + location.query if location.query else "")
+            if github and not attempt and response.status in (302, 307):
+                url = response.getheader("Location") or ""
+                dest = urlsplit(url)
+                require(dest.scheme == "https" and dest.netloc in ("release-assets.githubusercontent.com",
+                                                                   "objects.githubusercontent.com")
+                        and dest.path.startswith("/") and not dest.fragment, "Unexpected release redirect.")
                 continue
-            require(response.status == 200 and response.length in (None, size), "Release download unavailable.")
-            received, value = 0, sha256()
-            with target.open("xb") as stream:
-                while received < size:
-                    block = response.read(min(LIMIT, size - received))
-                    require(block, "Incomplete release download.")
-                    value.update(block)
-                    stream.write(block)
-                    received += len(block)
-                    progress(5 + 65 * received // size, f"Downloading {PLATFORM} update")
-            require(not response.read(1) and item["digest"] == "sha256:" + value.hexdigest(),
-                    "The release download failed SHA-256 verification.")
+            if response.status in (403, 404, 408, 410, 429) or 500 <= response.status < 600:
+                check_limit(service, response)
+                raise HTTPException("Release download unavailable.")
+            require(response.status == 200, "Unexpected release response.")
+            yield response
             return
         finally:
             client.close()
+
+
+@contextmanager
+def staged_download(target):
+    stream = target.open("xb")
+    try:
+        with stream:
+            yield stream
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+
+
+def download(repo, tag, item, target):
+    require(repo, "No release feed configured.")
+    require(repo == IDENTITY_REPO and version(tag) and item.get("name") in package_names(tag))
+    size = item["size"]
+    urls = [item["url"]]
+    if "mirror" in item:
+        urls.append(item["mirror"])
+    # Both URLs were matched to the same release, name, size and digest by latest_release.
+    with staged_download(target) as stream:
+        for index, url in enumerate(urls):
+            received, value = 0, sha256()
+            try:
+                with open_download(url, tag, item["name"]) as response:
+                    require(response.length in (None, size), "Unexpected release size.")
+                    while received < size:
+                        block = response.read(min(LIMIT, size - received))
+                        if not block:
+                            raise HTTPException("Incomplete release download.")
+                        value.update(block)
+                        try:
+                            stream.write(block)
+                        except OSError as error:
+                            raise RuntimeError("Could not save the update.") from error
+                        received += len(block)
+                        progress(5 + 65 * received // size, "Downloading update")
+                    require(not response.read(1) and item["digest"] == "sha256:" + value.hexdigest(),
+                            "The release download failed SHA-256 verification.")
+                    return
+            except SSLCertVerificationError:
+                raise
+            except (OSError, HTTPException) as error:
+                if index + 1 == len(urls):
+                    raise ValueError("Release download unavailable. Check again.") from error
+                stream.seek(0)
+                stream.truncate()
+                progress(5, "Retrying from the verified mirror")
 
 
 def members(archive):
@@ -386,16 +424,18 @@ def finish(root):
 
 
 def install(root, tag, pid):
+    require(os.environ.get("RECOMPLAUNCHER") != "1", "RecompLauncher manages updates.")
+    require(os.environ.get("WET_APPIMAGE") != "1", "Replace the AppImage to update WET.")
     progress(1, "Checking release")
     info = release_info(local(root, IDENTITY))
-    require(info, "No GitHub release has been configured.")
+    require(info, "No release feed has been configured.")
     repo, _, installed = info
     require(version(tag) and version(tag) > installed and (LINUX or pid > 0))
     inventory(root)
-    release = latest_release(repo)
+    release = latest_release(repo, installed)
     require(release and release["tag_name"] == tag, "The available version changed. Check again.")
-    item = install_asset(release)
-    require(item, "No verified Linux release is available." if LINUX else "No verified Windows release is available.")
+    item = release["item"]
+    require(item and not item["name"].endswith(".AppImage"), "No verified Linux release is available." if LINUX else "No verified Windows release is available.")
     directory = local(root, DATA)
     directory.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".wet-update-", dir=directory))

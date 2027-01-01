@@ -222,8 +222,7 @@ namespace Wet
                 StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8
             };
             if (script == Helper) ApplyStorage(start);
-            if (script != Path.Combine(Payload, "check_updates.py") && script != Path.Combine(Payload, "install_update.py"))
-                start.EnvironmentVariables.Remove("WET_GITHUB_TOKEN");
+            start.EnvironmentVariables.Remove("WET_GITHUB_TOKEN");
             if (cancel == null) start.EnvironmentVariables.Remove("WET_CANCEL_FILE");
             else start.EnvironmentVariables["WET_CANCEL_FILE"] = cancel;
             using (var process = Process.Start(start))

@@ -1,4 +1,6 @@
-# Wet: Wetter Edition for Linux · 0.1.3
+# Wet: Wetter Edition for Linux · 0.1.5
+
+Back up your saves and settings before updating. If your launcher cannot find 0.1.5, check the release pages on [GitHub](https://github.com/linkssy2/Wet-Wetter-Edition/releases) and [GitLab](https://gitlab.com/linkssy4/wet-wetter-edition/-/releases) for a manual download.
 
 The experimental Linux build uses Vulkan on x86-64 Linux. Use a writable location on a filesystem that allows executables. You need an x86-64-v2 CPU, a Vulkan 1.3 driver and Python 3.10 or later. The graphical launcher also needs GTK 3 and PyGObject. On Ubuntu these are available as `gir1.2-gtk-3.0` and `python3-gi`. The compiler and its libraries are included.
 
@@ -7,8 +9,8 @@ The experimental Linux build uses Vulkan on x86-64 Linux. Use a writable locatio
 Use your own WET Xbox 360 base disc, title ID `425307DB`, media ID `666E3BB8`, revision 3. From the directory where you downloaded the AppImage, run the following commands.
 
 ```sh
-chmod +x Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage
-./Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage
+chmod +x Wet-Wetter-Edition-0.1.5-Linux-x86_64.AppImage
+./Wet-Wetter-Edition-0.1.5-Linux-x86_64.AppImage
 ```
 
 Choose **Game files** and select the ISO or `default.xex` in a complete extracted disc folder. To change the destination, choose **Install folder** before installing. Choose **Install** and leave the launcher open while it verifies the files, compiles the game and prepares Vulkan shaders. This can take several minutes. Select **Play** when ready.
@@ -22,7 +24,7 @@ Choose **Game files** and select the ISO or `default.xex` in a complete extracte
 
 The launcher remembers the choice for direct play and later AppImages. If the card is missing, reconnect it and reopen WET or choose **Install folder → Use default**. Switching folders leaves your existing files in place. To transfer progress, close WET and back up `hdd` and `settings.toml` before copying them to the new installation.
 
-If FUSE is unavailable, add `--appimage-extract-and-run` immediately after the AppImage filename. For example, run `./Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage --appimage-extract-and-run --play`.
+If FUSE is unavailable, add `--appimage-extract-and-run` immediately after the AppImage filename. For example, run `./Wet-Wetter-Edition-0.1.5-Linux-x86_64.AppImage --appimage-extract-and-run --play`.
 
 A fresh installation uses native resolution (100% scale) with MSAA off. Adjust these settings under **Options → Graphics → Rendering**. To change Rubi’s outfit, open **Extra Content → Outfits** on the main menu and confirm a choice. The game saves it immediately.
 
@@ -36,7 +38,7 @@ By default WET uses `$XDG_DATA_HOME/Wet-Wetter-Edition`, normally `~/.local/shar
 
 **Moving from 0.1** · The old Linux updater cannot install the AppImage. Close WET and back up `game/hdd` and `game/settings.toml` from the old installation. Run the AppImage and complete setup in a new data folder. You can select the original ISO or the old installation’s `assets/installed/disc/default.xex` if the complete disc is present. Close WET and copy the backed-up `hdd` folder and `settings.toml` into the new data folder. Keep the old installation until you have checked your saves.
 
-For subsequent updates, close WET, back up your data and replace the AppImage. Make the new file executable and keep the same data folder. If prompted, run **Install** to rebuild `WET.so` and the Extra Content menu. You can select `assets/installed/disc/default.xex` in your data folder if the full disc is present.
+Choose **Settings → Check for updates** to check GitHub and GitLab for a newer stable AppImage. If one service is unavailable, the launcher uses the other. RecompLauncher manages its own installations. To update manually, close WET, back up your data and replace the AppImage. Make the new file executable and keep the same data folder. If prompted, run **Install** to rebuild `WET.so` and the Extra Content menu. You can select `assets/installed/disc/default.xex` in your data folder if the full disc is present.
 
 ## Game language
 
@@ -47,7 +49,7 @@ Open **Settings → Game language**. Click the arrows or focus the language and 
 These commands use the standalone AppImage. You can pass a complete extracted disc directory in place of the ISO.
 
 ```sh
-wet=./Wet-Wetter-Edition-0.1.3-Linux-x86_64.AppImage
+wet=./Wet-Wetter-Edition-0.1.5-Linux-x86_64.AppImage
 "$wet" --prepare --game "/path/to/WET.iso"
 "$wet" --verify-files
 "$wet" --play

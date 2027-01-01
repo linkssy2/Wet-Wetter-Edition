@@ -40,14 +40,15 @@ class Metadata(unittest.TestCase):
             self.assertEqual(check.check(), check.OFFLINE)
             public.assert_not_called()
 
-    def test_matching_connected_package(self):
-        self.manager.write_text('{"repo":"example/WET"}')
+    def test_connected_package_keeps_updater_identity_separate(self):
+        self.manager.write_text('{"format":1}')
         self.release.write_text('{"repo":"example/WET","version":"1.0"}')
         self.stage()
 
     def test_shared_launcher_profile(self):
         profile = json.loads((package.ROOT / "recomplauncher.json").read_bytes())
         package.check_manager(profile)
+        self.assertNotIn("repo", profile)
         self.assertEqual(profile["inputs"][0]["check"]["ids"], ["425307DB"])
         self.assertEqual(profile["config"][0]["file"], [{"path": "{data}/settings.toml"}])
         self.assertIn("{data}/hdd/hdd/Content/E000000000000001/425307DB/00000001", profile["saves"])
@@ -58,9 +59,9 @@ class Metadata(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unexpected RecompLauncher"):
                     package.check_manager(profile)
 
-    def test_one_sided_or_disagreeing_repositories(self):
+    def test_profile_must_omit_repo_on_both_hosts(self):
         for repo, manager in ((None, {"repo": "example/WET"}), (None, {"repo": None}),
-                              ("example/WET", {}), ("example/WET", {"repo": None}),
+                              ("example/WET", {"repo": "example/WET"}), ("example/WET", {"repo": None}),
                               ("example/WET", {"repo": "example/Other"})):
             with self.subTest(repo=repo, manager=manager), self.assertRaises(ValueError):
                 self.manager.write_text(json.dumps(manager))
@@ -76,7 +77,7 @@ class Metadata(unittest.TestCase):
                 package.release_metadata(self.manager, self.release)
         for repo in ("", "example", "example/..", "https://example/WET", ["example/WET"]):
             with self.subTest(repo=repo), self.assertRaises(ValueError):
-                self.manager.write_text(json.dumps({"repo": repo}))
+                self.manager.write_text('{"format":1}')
                 self.release.write_text(json.dumps({"repo": repo, "version": "1.0"}))
                 package.release_metadata(self.manager, self.release)
 

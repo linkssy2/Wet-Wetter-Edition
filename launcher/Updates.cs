@@ -118,12 +118,13 @@ namespace Wet
                 }
                 else if (reply.StartsWith("update|", StringComparison.Ordinal))
                 {
-                    string offer = reply.Substring(7);
+                    string[] fields = reply.Substring(7).Split('|');
+                    string offer = fields[0];
                     if (!Regex.IsMatch(offer, @"\A" + StableVersion + @"\z"))
                         throw new InvalidDataException("Invalid update version. Check again.");
                     updateTag = offer;
                     state = "INSTALL READY " + offer;
-                    Status("Update available. Installing it will restart the launcher.");
+                    Status((fields.Length > 1 ? fields[1] + " " : "") + "Update available. Installing it will restart the launcher.");
                 }
                 else
                 {

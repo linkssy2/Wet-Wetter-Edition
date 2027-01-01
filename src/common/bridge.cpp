@@ -203,6 +203,11 @@ void WetMenuPointer(PPCContext& ctx, uint8_t* base) {
                  sample.down ? "down" : "up");
 #endif
         }
+        // Highlight animations change the row outline under a still cursor.
+        // Once over a menu item, skip only the timeline's repeat hit test.
+        // Advance checks movement, button edges and wheel input separately.
+        if (&pointer == &menu && !sample.down && PPC_LD32(movie + 276))
+            PPC_ST8(movie + 261, 0);
     }
     PPC_ST8(movie + 260, 1);
     // NotifyMouseState applies the movie's own stage scaling and offset.

@@ -1,4 +1,4 @@
-"""Check live GitHub access, then exercise packaged WPF updates on an isolated loopback fixture."""
+"""Check live GitLab access, then exercise packaged WPF updates on an isolated loopback fixture."""
 import argparse
 from contextlib import contextmanager
 import ctypes as c
@@ -21,14 +21,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from smoke_launcher import (ROOT, TESTS, Process, Startup, check, digest, kernel, post, press,
                             stop, user, windows)
 from smoke_portable import PACKAGE, WRAPPER, layout, read, require
-from release.check_updates import package_name, package_root
+from release.check_updates import API, PROFILE, PROJECT, UNAVAILABLE, package_name, package_root
 
 
 IDENTITY = "support/payload/release.json"
 CHECKSUMS = "support/SHA256SUMS"
 README = "support/Read me.md"
 APP = "WET Launcher.exe"
-REPO = "linkssy2/Wet-Wetter-Edition"
 
 
 def contents(archive):
@@ -49,7 +48,7 @@ def contents(archive):
         expected = {f"{sha}  {name}" for name, sha in hashes.items() if name != CHECKSUMS}
         require(len(lines) == len(expected) and set(lines) == expected, "ZIP inventory differs from contents")
         meta = json.loads(z.read(f"{root}/{IDENTITY}"))
-        require(meta["repo"] == REPO and re.fullmatch(r"\d+\.\d+(?:\.\d+)?", meta["version"]),
+        require(meta["repo"] == PROFILE and re.fullmatch(r"\d+\.\d+(?:\.\d+)?", meta["version"]),
                 "This local test requires the configured WET release and numeric version")
         require(root == package_root(meta["version"]) and archive.name == package_name(meta["version"]),
                 "Archive name or inner folder does not match the release version")
@@ -59,7 +58,10 @@ def contents(archive):
 def fixture(archive, case, report, launchers=None):
     require(archive.name == PACKAGE, f"Expected {PACKAGE}")
     sha = digest(archive)
-    require(read(archive.with_suffix(".zip.sha256")).strip() == f"{sha}  {PACKAGE}", "Source ZIP digest mismatch")
+    sidecar = archive.with_suffix(".zip.sha256")
+    checksums = read(sidecar if sidecar.is_file() else archive.with_name("SHA256SUMS.txt")).splitlines()
+    require([row for row in checksums if row.endswith("  " + PACKAGE)] == [f"{sha}  {PACKAGE}"],
+            "Source ZIP digest mismatch")
     original, meta = contents(archive)
     version = meta["version"]
     base, patch = (version + ".0" if version.count(".") == 1 else version).rsplit(".", 1)
@@ -88,7 +90,7 @@ def fixture(archive, case, report, launchers=None):
     require(changed == {IDENTITY, CHECKSUMS, README} | binaries and original.keys() == updated.keys()
             and current == dict(meta, version=newer), "Unexpected private fixture changes")
     report.update(platform="Windows", channel="stable", asset=PACKAGE, version=version, archive=str(archive),
-                  repo=meta["repo"], mirror=REPO,
+                  repo=meta["repo"], mirror=PROJECT,
                   sha256=sha, future=str(future), future_sha256=digest(future), next_version=newer,
                   changed=sorted(changed), entries=len(original))
     return original, updated
@@ -128,16 +130,24 @@ def verify(root, expected, keep):
 def feed(case, report):
     archive = Path(report["future"])
     tag = "v" + report["next_version"]
-    url = f"/github.com/{REPO}/releases/download/{tag}/{archive.name}"
-    redirect = "/release-assets.githubusercontent.com/build/" + archive.name + "?test=1"
-    asset = dict(name=archive.name, size=archive.stat().st_size, state="uploaded",
-                 digest="sha256:" + report["future_sha256"], browser_download_url="https:/" + url)
-    release = dict(tag_name=tag, published_at="2026-01-10T00:00:00Z", draft=False, prerelease=False,
-                   assets=[dict(asset, name=package_name(tag, "Linux")), dict(asset, name=PACKAGE), asset])
-    other = [dict(release, tag_name="v99.3.0", draft=True),
-             dict(release, tag_name="v99.2.0", prerelease=True),
-             dict(release, tag_name="v99.1.0", published_at=None),
-             dict(release, tag_name="v" + report["version"]), dict(release, tag_name="v0.0.0")]
+    commit = "a" * 40
+    base = f"https://gitlab.com/{PROJECT}"
+    size = archive.stat().st_size
+    url = f"/gitlab.com/{PROJECT}/-/raw/{commit}/{tag}/{archive.name}?inline=false"
+    pointer = f"/gitlab.com{API}/repository/files/{tag}%2F{archive.name}/raw?ref={commit}&lfs=false"
+    metadata = (f"version https://git-lfs.github.com/spec/v1\noid sha256:{report['future_sha256']}\n"
+                f"size {size}\n").encode()
+
+    def offer(version, **flags):
+        names = (package_name(version, "Linux"), package_name(version, "Windows"))
+        links = [dict(name=name, url=f"{base}/-/raw/{commit}/{version}/{name}?inline=false") for name in names]
+        return dict(tag_name=version, released_at="2026-01-10T00:00:00Z", upcoming_release=False,
+                    _links={"self": f"{base}/-/releases/{version}"}, assets={"links": links}) | flags
+
+    release = offer(tag)
+    other = [offer("v99.3.0", draft=True), offer("v99.2.0", prerelease=True),
+             offer("v99.1.0", released_at=None), offer("v99.0.0", upcoming_release=True),
+             offer("v" + report["version"]), offer("v0.0.0")]
     report["offers"] = other + [release]
     events = report["requests"] = []
     state = {"phase": "current"}
@@ -150,7 +160,13 @@ def feed(case, report):
             phase = state["phase"]
             event = {"phase": phase, "path": self.path}
             events.append(event)
-            if self.path == f"/api.github.com/repos/{REPO}/releases?per_page=100":
+            if self.path == f"/api.github.com/repos/{PROFILE}/releases?per_page=30":
+                event["type"] = "github"
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"[]")
+            elif self.path == f"/gitlab.com{API}/releases?per_page=30":
                 event["type"] = "check"
                 data = json.dumps(other if phase == "current" else other + [release]).encode()
                 self.send_response(200)
@@ -158,15 +174,17 @@ def feed(case, report):
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
-            elif self.path == url and phase in ("bad", "retry"):
-                event["type"] = "redirect"
-                self.send_response(302)
-                self.send_header("Location", "https:/" + redirect)
+            elif self.path == pointer and phase in ("bad", "retry"):
+                event["type"] = "pointer"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain")
+                self.send_header("Content-Length", str(len(metadata)))
                 self.end_headers()
-            elif self.path == redirect and phase in ("bad", "retry"):
+                self.wfile.write(metadata)
+            elif self.path == url and phase in ("bad", "retry"):
                 event["type"] = "download"
                 self.send_response(200)
-                self.send_header("Content-Length", str(asset["size"]))
+                self.send_header("Content-Length", str(size))
                 self.end_headers()
                 sent = sha256()
                 with archive.open("rb") as src:
@@ -212,7 +230,7 @@ class HTTPSConnection(HTTPConnection):
         self.origin = host
         super().__init__("127.0.0.1", {port}, timeout=timeout)
     def request(self, method, path, headers):
-        if method != "GET" or "Authorization" in headers:
+        if self.origin not in ("gitlab.com", "api.github.com") or method != "GET" or "Authorization" in headers:
             raise ValueError("Unexpected private test request")
         super().request(method, "/" + self.origin + path, headers=headers)
 """.encode()
@@ -238,8 +256,7 @@ def drive(case, report, original, updated, private_feed):
         ("WET_", "RECOMPLAUNCHER", "REXLIVELESS_", "XEX_", "PYTHON", "PATH", "VIRTUAL_ENV"))}
     env.update(PATH=str(Path(os.environ["SystemRoot"]) / "System32"), WET_REXLIVELESS="0", SDL_AUDIO_DRIVER="dummy")
     payload = root / "support/payload"
-    live = ("Private or unavailable release feed. Check GitHub access for Wet: Wetter Edition." if private_feed
-            else f"Version {report['version']} is up to date.")
+    live = UNAVAILABLE if private_feed else f"Version {report['version']} is up to date."
     for mode, expected in (("standalone", live),
                            ("managed", "RecompLauncher manages updates for this installation.")):
         checked = subprocess.run([payload / "python/python.exe", "-I", "-B", "-X", "utf8", payload / "check_updates.py"],
@@ -371,6 +388,9 @@ def drive(case, report, original, updated, private_feed):
             require(not any(e["type"] == "unexpected" for e in requests), "Unexpected feed request")
             for phase in ("current", "bad", "retry", "after"):
                 require(any(e["phase"] == phase and e["type"] == "check" for e in requests), f"No {phase} query")
+                require(any(e["phase"] == phase and e["type"] == "github" for e in requests), f"No {phase} GitHub query")
+                pointers = [e for e in requests if e["phase"] == phase and e["type"] == "pointer"]
+                require(bool(pointers) == (phase in ("bad", "retry")), f"Unexpected {phase} LFS lookup")
             downloads = [e for e in requests if e["type"] == "download"]
             require([e["phase"] for e in downloads] == ["bad", "retry"]
                     and downloads[0]["sent_sha256"] != report["future_sha256"] == downloads[1]["sent_sha256"],
